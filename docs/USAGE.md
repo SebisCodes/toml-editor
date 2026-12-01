@@ -19,9 +19,11 @@ your documents stay there unless you send them somewhere yourself.
   moved and removed. A renamed key changes in every header and dotted key that names it; new
   tables become `[sections]`; a change TOML cannot express in place is refused with a
   message. TOML has no null.
-- Problems with line and column, with a message that names the cause and the remedy: keys or
-  tables defined twice, a table after dotted keys, text without quotes, leading zeros, dates
-  that do not exist, a time without seconds, unknown escapes; and what does not fit a chosen
+- Problems with line and column, the exact place underlined in the code and a message that
+  names the cause and the remedy, several in one run: keys or tables defined twice (with the
+  line of the first), a table after dotted keys, text without quotes, leading zeros, dates
+  that do not exist, a time without seconds, unknown escapes, an array whose `]` is missing;
+  and what does not fit a chosen
   JSON Schema. Integers past 2^53 get a warning, since a browser holds them only
   approximately.
 - **Format**: `key = value` with one space around `=`, no indentation, an empty line before

@@ -174,7 +174,8 @@ print('-- the order template')
 check_that(get_messages(order, 'error') == [] and not order['broken'], f'mustache: 0 errors (got {get_messages(order, "error")})')
 check_that(get_messages(order, 'warn') == [], f'mustache: no notes (got {get_messages(order, "warn")})')
 check_that(len(order['tags']) == 22, f'every tag of the template is found ({len(order["tags"])})')
-check_that(order_off['broken'] and len(get_messages(order_off, 'error')) == 1, f'option off: the plain TOML check reports its error ({get_messages(order_off, "error")})')
+check_that(order_off['broken'] and get_messages(order_off, 'error')[0].startswith('A key has only letters') and len(get_messages(order_off, 'error')) > 1,
+           f'option off: the plain TOML check reports an error at every placeholder it cannot read ({get_messages(order_off, "error")})')
 check_that(order_off['highlighted'] == order_off['plainHighlighted'] and order_off['nodes'] == [], 'option off: plain highlighting, nothing marked')
 
 print('-- model')

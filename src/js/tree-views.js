@@ -17,7 +17,7 @@
 import {
     parseExampleView, getActiveTemplateSyntax, getCodeRangeByViewRange, getViewOffsetByCodeOffset, getNodeAtPosition,
     findTemplateNode, getPath, getDocIndex, getNodeAtPath, isExampleEditable, buildTemplateChange, EXAMPLE_EDIT_MESSAGE,
-} from './datatree.js?v=13';
+} from './datatree.js?v=14';
 import { state, areas, EDITOR } from './state.js?v=2';
 
 /** The view that shows the template filled with the examples. */

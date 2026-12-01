@@ -5,45 +5,20 @@
  *
  * parseYaml runs these steps:
  * 1. let the yaml package read every document;
- * 2. turn its errors and warnings into problems with their place;
+ * 2. turn its errors and warnings into problems at their cause (datatree-yaml-problems.js);
  * 3. build the nodes of each document, following anchors to their aliases;
  * 4. report tabs used for indentation, which the package reports only in part.
  */
 
 import { getYamlLibrary, createNode } from './datatree-core.js?v=3';
+import { getYamlDocumentProblems, getYamlText, YAML_MESSAGES } from './datatree-yaml-problems.js?v=1';
 
-/** The messages for the yaml package's error codes. */
-const YAML_MESSAGES = {
-    DUPLICATE_KEY: key => `The key "${key}" is twice in this mapping - most programs keep only the last one`,
-    TAB_AS_INDENT: () => 'A tab is used for indentation - YAML only allows spaces there',
-    BAD_INDENT: () => 'The indentation does not fit here - entries of one level start in the same column',
-    BLOCK_AS_IMPLICIT_KEY: () => 'A mapping cannot start on the same line as its key - put it on the next line, indented',
-    MULTILINE_IMPLICIT_KEY: () => 'A key must be on one line - did a ":" or a quote go missing?',
-    MISSING_CHAR: () => 'A closing character is missing (a quote, ] or })',
-    MULTIPLE_ANCHORS: () => 'A value can only have one anchor',
-    MULTIPLE_TAGS: () => 'A value can only have one tag',
-    MULTIPLE_DOCS: () => 'Several documents need --- between them',
-    BAD_SCALAR_START: () => 'A plain value cannot start with this character - put the value in quotes',
-    TAG_RESOLVE_FAILED: () => 'The value does not fit its tag',
-    BAD_ALIAS: () => 'This alias is not valid',
-    UNEXPECTED_TOKEN: () => 'Unexpected text here - check the indentation, a missing ":" or "-", or quotes',
-    ALIAS_PROPS: () => 'An alias cannot have an anchor or a tag',
-};
 /** The deepest nesting of one document whose nodes are built. */
 const MAX_YAML_DEPTH = 400;
-/** How many characters of a duplicate key the message quotes. */
-const KEY_QUOTE_LENGTH = 60;
 /** How far back from a value a written tag is looked for. */
 const TAG_LOOKBACK = 40;
 /** How many tab indentations are reported. */
 const MAX_TAB_PROBLEMS = 1;
-
-/**
- * Returns the first line of a message of the yaml package, without "at line …".
- * @param {string} message - the package's message.
- * @returns {string} the short message.
- */
-const getYamlText = message => String(message || '').split('\n')[0].replace(/ at line \d+, column \d+:?$/, '').trim();
 
 /**
  * Reads YAML into a model with the place of every value.
@@ -65,7 +40,7 @@ export function parseYaml(src) {
     const counter = { count: 0 };
     const docs = [];
     for (const yamlDoc of Array.from(list)) {
-        const documentProblems = getDocumentProblems(src, yamlDoc);
+        const documentProblems = getYamlDocumentProblems(src, yamlDoc);
         problems.push(...documentProblems);
         if (documentProblems.some(problem => problem.kind === 'error')) broken = true;
         const builder = createNodeBuilder(YAML, src, problems, counter);
@@ -82,32 +57,6 @@ export function parseYaml(src) {
     if (tabProblems.length) broken = true;
     problems.sort((a, b) => a.pos - b.pos);
     return { format: 'yaml', docs, problems, broken, count: counter.count };
-}
-
-/**
- * Returns the errors and warnings of one document of the yaml package as problems. A duplicate
- * key is a warning; every other error makes the document broken.
- * @param {string} src - the code.
- * @param {object} yamlDoc - a document of the yaml package.
- * @returns {Problem[]} the problems in the order the package reports them.
- */
-function getDocumentProblems(src, yamlDoc) {
-    const problems = [];
-    for (const error of yamlDoc.errors) {
-        const pos = error.pos ? error.pos[0] : 0, end = error.pos ? error.pos[1] : pos + 1;
-        if (error.code === 'DUPLICATE_KEY') {
-            const key = src.slice(pos, end).replace(/^["']|["']$/g, '').slice(0, KEY_QUOTE_LENGTH);
-            problems.push({ pos, end, kind: 'warn', msg: YAML_MESSAGES.DUPLICATE_KEY(key) });
-            continue;
-        }
-        const getMessage = YAML_MESSAGES[error.code];
-        problems.push({ pos, end, kind: 'error', msg: getMessage ? getMessage() : 'YAML: ' + getYamlText(error.message) });
-    }
-    for (const warning of yamlDoc.warnings) {
-        const pos = warning.pos ? warning.pos[0] : 0;
-        problems.push({ pos, end: warning.pos ? warning.pos[1] : pos + 1, kind: 'warn', msg: 'YAML: ' + getYamlText(warning.message) });
-    }
-    return problems;
 }
 
 /**

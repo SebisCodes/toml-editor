@@ -7,9 +7,15 @@
  * parseJson runs these steps:
  * 1. skip white space and comments, then read one value (string, number,
  *    true / false / null, or an object or array with its entries);
- * 2. note every JSON5 / JSON-with-comments feature once, with its place;
- * 3. on the first syntax error stop, close the containers still open at that
- *    place and mark the model as broken.
+ * 2. note every JSON5 / JSON-with-comments feature once, with its range;
+ * 3. note a syntax error with its range and read on wherever the place of the
+ *    next value is clear (a bad escape, a control character, a string left
+ *    open at the end of its line, a number with a leading 0, a word without
+ *    quotes, a missing or doubled comma, a missing ":", a closing bracket of
+ *    the other kind, a container left open at the end), up to MAX_ERRORS;
+ * 4. stop at an error that leaves no clear place to go on (an unclosed
+ *    comment, a string open at the end of the text, too deep nesting), close
+ *    the containers still open at that place and mark the model as broken.
  *
  * The reader is one closure over its position in the code, so the file keeps
  * the whole JSON grammar together.
@@ -39,6 +45,11 @@ const JSONL_PROBE_HITS = 2;
 /** How many characters of a key or word a message quotes. */
 const KEY_QUOTE_LENGTH = 60;
 const WORD_QUOTE_LENGTH = 40;
+/** The most errors one document reports; the reading stops at the next one. */
+const MAX_ERRORS = 50;
+/** The length of \uXXXX and \xXX after the backslash and the letter. */
+const UNICODE_DIGITS = 4;
+const HEX_ESCAPE_LENGTH = 4;
 
 const IDENTIFIER = /[A-Za-z_$À-￿][\w$À-￿]*/y;
 const NUMBER = /[+-]?(?:Infinity|NaN|0[xX][0-9a-fA-F]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/y;
@@ -46,6 +57,16 @@ const NUMBER = /[+-]?(?:Infinity|NaN|0[xX][0-9a-fA-F]+|(?:\d+(?:\.\d*)?|\.\d+)(?
 export const STRICT_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const PLAIN_RUN = { '"': /[^"\\\u0000-\u001f]+/y, "'": /[^'\\\u0000-\u001f]+/y };
 const ESCAPES = { '"': '"', '\\': '\\', '/': '/', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' };
+/** Text written without quotes where a value stands: up to the next comma, bracket or line end. */
+const UNQUOTED_RUN = /[^,\]}\r\n]*/y;
+/** Text written without quotes where a key stands: up to the next ":", comma, bracket or line end. */
+const UNQUOTED_KEY_RUN = /[^:,\]}\r\n]*/y;
+/** A word, number or other token that a comma should come before. */
+const TOKEN_RUN = /[\w$+\-.]+/y;
+/** Words of other languages that stand for true, false or null. */
+const LITERAL_WORDS = { true: 'true', false: 'false', null: 'null', none: 'null', nil: 'null', undefined: 'null' };
+/** The opening bracket of each closing one. */
+const OPENERS = { '}': '{', ']': '[' };
 
 /**
  * Options of parseJson.
@@ -63,7 +84,11 @@ const ESCAPES = { '"': '"', '\\': '\\', '/': '/', b: '\b', f: '\f', n: '\n', r: 
  */
 export function parseJson(src, from = 0, to = src.length, opts = {}) {
     const end = to;
-    let index = from, dialect = 0, comments = 0, count = 0;
+    let index = from, dialect = 0, comments = 0, count = 0, errors = 0;
+    /** True after a string was cut at the end of its line: its missing quote often took the comma with it. */
+    let stringCut = false;
+    /** The value at the top, kept when the reading stops after it. */
+    let documentRoot = null;
     const problems = [], said = new Set(), open = [];
     const STOP = {};
 
@@ -72,13 +97,26 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
      * @param {string} kind - the key in NOTES.
      * @param {number} pos - the offset of the feature.
      * @param {number} level - LEVEL_COMMENTS or LEVEL_JSON5.
+     * @param {number} [noteEnd] - the offset where the feature ends.
      * @returns {void}
      */
-    const addNote = (kind, pos, level) => {
+    const addNote = (kind, pos, level, noteEnd = pos + 1) => {
         if (level > dialect) dialect = level;
         if (said.has(kind)) return;
         said.add(kind);
-        problems.push({ pos, end: pos + 1, kind: 'warn', msg: NOTES[kind] });
+        problems.push({ pos, end: noteEnd, kind: 'warn', msg: NOTES[kind] });
+    };
+    /**
+     * Records a syntax error after which the reading goes on; the error after MAX_ERRORS stops it.
+     * @param {number} pos - the offset of the error.
+     * @param {string} msg - the message.
+     * @param {number} [errorEnd] - the offset where the marked part ends.
+     * @returns {void}
+     * @throws {object} STOP when the document has MAX_ERRORS errors.
+     */
+    const addError = (pos, msg, errorEnd = pos + 1) => {
+        problems.push({ pos, end: getMarkEnd(pos, errorEnd), kind: 'error', msg });
+        if (++errors >= MAX_ERRORS) throw STOP;
     };
     /**
      * Records a syntax error and stops the reading.
@@ -88,7 +126,15 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
      * @returns {never} never returns.
      * @throws {object} STOP, caught at the end of parseJson.
      */
-    const stopParsing = (pos, msg, errorEnd = pos + 1) => { problems.push({ pos, end: errorEnd, kind: 'error', msg }); throw STOP; };
+    const stopParsing = (pos, msg, errorEnd = pos + 1) => { problems.push({ pos, end: getMarkEnd(pos, errorEnd), kind: 'error', msg }); throw STOP; };
+    /**
+     * Returns the end of a marked range; a place on a line break or at the end of the text is
+     * empty, so the mark stands at the end of the line.
+     * @param {number} pos - where the range starts.
+     * @param {number} rangeEnd - where it ends.
+     * @returns {number} the end, pos itself for an empty range.
+     */
+    const getMarkEnd = (pos, rangeEnd) => (pos >= end || src[pos] === '\n' || src[pos] === '\r' ? pos : Math.max(pos, rangeEnd));
     /**
      * Describes what stands at a place, for a message.
      * @param {number} pos - the offset.
@@ -100,7 +146,52 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
      * @param {string} char - one character.
      * @returns {boolean} true for space, line breaks, tab, BOM and no-break space.
      */
-    const isSpace = char => char === ' ' || char === '\n' || char === '\t' || char === '\r' || char === '\ufeff' || char === '\u00a0' || char === '\u2028' || char === '\u2029';
+    const isSpace = char => char === ' ' || char === '\n' || char === '\t' || char === '\r' || char === '﻿' || char === ' ' || char === ' ' || char === ' ';
+    /**
+     * Returns where the line of a place ends (before its line break), within the text read.
+     * @param {number} pos - the offset.
+     * @returns {number} the offset of the line break, or the end of the text read.
+     */
+    const getLineEndAt = pos => {
+        let lineEnd = pos;
+        while (lineEnd < end && src[lineEnd] !== '\n' && src[lineEnd] !== '\r') lineEnd++;
+        return lineEnd;
+    };
+    /**
+     * Returns the 1-based line of a place in the code.
+     * @param {number} pos - the offset.
+     * @returns {number} the line.
+     */
+    const getLineNumberAt = pos => src.slice(0, pos).split('\n').length;
+    /**
+     * Returns where a run of a sticky pattern at a place ends.
+     * @param {RegExp} pattern - a sticky pattern.
+     * @param {number} pos - the offset.
+     * @returns {number} the end of the run, pos when the pattern finds none.
+     */
+    const getRunEnd = (pattern, pos) => {
+        pattern.lastIndex = pos;
+        const match = pattern.exec(src);
+        return match ? Math.min(pos + match[0].length, end) : pos;
+    };
+    /**
+     * Returns where the token at a place ends: a string up to its closing quote on the line, a
+     * word or number to its last character, any other character alone.
+     * @param {number} pos - the offset.
+     * @returns {number} the end of the token.
+     */
+    const getTokenEnd = pos => {
+        const char = src[pos];
+        if (char === '"' || char === "'") {
+            const lineEnd = getLineEndAt(pos);
+            for (let close = pos + 1; close < lineEnd; close++) {
+                if (src[close] === '\\') close++;
+                else if (src[close] === char) return close + 1;
+            }
+            return lineEnd;
+        }
+        return Math.max(getRunEnd(TOKEN_RUN, pos), pos + 1);
+    };
 
     /**
      * Moves past white space and comments.
@@ -109,12 +200,12 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
     function moveOverSpace() {
         for (;;) {
             while (index < end && isSpace(src[index])) index++;
-            if (src[index] === '/' && src[index + 1] === '/') { comments++; addNote('comment', index, LEVEL_COMMENTS); while (index < end && src[index] !== '\n') index++; continue; }
-            if (src[index] === '/' && src[index + 1] === '*') {
+            if (src[index] === '/' && src[index + 1] === '/' && index < end) { comments++; addNote('comment', index, LEVEL_COMMENTS, getLineEndAt(index)); index = getLineEndAt(index); continue; }
+            if (src[index] === '/' && src[index + 1] === '*' && index < end) {
                 comments++;
-                addNote('comment', index, LEVEL_COMMENTS);
                 const close = src.indexOf('*/', index + 2);
-                if (close < 0) stopParsing(index, 'This comment /* is never closed with */', end);
+                if (close < 0 || close >= end) stopParsing(index, 'This comment /* is never closed with */', index + 2);
+                addNote('comment', index, LEVEL_COMMENTS, close + 2);
                 index = close + 2;
                 continue;
             }
@@ -123,51 +214,87 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
     }
 
     /**
-     * Reads a quoted string at the current place.
+     * Reads a quoted string at the current place. A string still open at the end of its line is
+     * reported and ends there, so the reading goes on with the next line.
      * @returns {{value: string, start: number, end: number}} the text and its place with the quotes.
      */
     function readString() {
         const quote = src[index], start = index;
-        if (quote === "'") addNote('quote', index, LEVEL_JSON5);
         index++;
         let text = '';
         const run = PLAIN_RUN[quote];
         for (;;) {
             run.lastIndex = index;
             const plain = run.exec(src);
-            if (plain) { text += plain[0]; index += plain[0].length; }
-            if (index >= end) stopParsing(start, `This string is never closed - a ${quote} is missing`, end);
+            if (plain) { text += plain[0]; index = Math.min(index + plain[0].length, end); }
+            if (index >= end) stopParsing(start, `This string is never closed - a ${quote} is missing`, getLineEndAt(start));
             const char = src[index];
-            if (char === quote) { index++; return { value: text, start, end: index }; }
+            if (char === quote) { index++; addQuoteNote(quote, start); return { value: text, start, end: index }; }
             if (char === '\\') { text += readEscape(); continue; }
-            if (char === '\n' || char === '\r') stopParsing(index, 'A line break inside a string must be written as \\n');
-            if (char === '\t') stopParsing(index, 'A tab inside a string must be written as \\t');
-            stopParsing(index, 'A control character inside a string must be written as \\u0000 … \\u001f');
+            if (char === '\n' || char === '\r') {
+                addError(start, `This string is not closed before the end of the line - add the closing ${quote} (a line break inside a string is written as \\n)`, index);
+                stringCut = true;
+                addQuoteNote(quote, start);
+                return { value: text, start, end: index };
+            }
+            addError(index, char === '\t' ? 'A tab inside a string must be written as \\t' : 'A control character inside a string must be written as \\u0000 … \\u001f');
+            text += char;
+            index++;
         }
     }
 
     /**
-     * Reads one escape sequence at the current backslash.
+     * Notes a string in single quotes, read up to the current place, as JSON5.
+     * @param {string} quote - the opening quote.
+     * @param {number} start - where the opening quote stands.
+     * @returns {void}
+     */
+    function addQuoteNote(quote, start) {
+        if (quote === "'") addNote('quote', start, LEVEL_JSON5, index);
+    }
+
+    /**
+     * Reads one escape sequence at the current backslash; a wrong one is reported and stands for
+     * its letter.
      * @returns {string} the characters it stands for (empty for a continued line).
      */
     function readEscape() {
+        if (index + 1 >= end) { index++; return ''; }
         const code = src[index + 1];
         if (code in ESCAPES) { index += 2; return ESCAPES[code]; }
-        if (code === 'u') {
-            const hex = src.slice(index + 2, index + 6);
-            if (!/^[0-9a-fA-F]{4}$/.test(hex)) stopParsing(index, '\\u needs four hexadecimal digits, e.g. \\u00e9', index + 2);
-            index += 6;
-            return String.fromCharCode(parseInt(hex, 16));
-        }
-        if (code === '\n' || code === '\r' || code === '\u2028' || code === '\u2029') {
-            addNote('continued', index, LEVEL_JSON5);
+        if (code === 'u') return readUnicodeEscape();
+        if (code === '\n' || code === '\r' || code === ' ' || code === ' ') {
+            addNote('continued', index, LEVEL_JSON5, index + 2);
             index += 2;
             if (code === '\r' && src[index] === '\n') index++;
             return '';
         }
-        if (code === "'" || code === 'v' || code === '0') { addNote('escape5', index, LEVEL_JSON5); index += 2; return code === 'v' ? '\v' : code === '0' ? '\0' : "'"; }
-        if (code === 'x' && /^[0-9a-fA-F]{2}$/.test(src.slice(index + 2, index + 4))) { addNote('escape5', index, LEVEL_JSON5); const char = String.fromCharCode(parseInt(src.slice(index + 2, index + 4), 16)); index += 4; return char; }
-        stopParsing(index, `Unknown escape \\${code === undefined ? '' : code} in a string - write \\\\ for a backslash`, index + 2);
+        if (code === "'" || code === 'v' || code === '0') { addNote('escape5', index, LEVEL_JSON5, index + 2); index += 2; return code === 'v' ? '\v' : code === '0' ? '\0' : "'"; }
+        if (code === 'x' && index + HEX_ESCAPE_LENGTH <= end && /^[0-9a-fA-F]{2}$/.test(src.slice(index + 2, index + HEX_ESCAPE_LENGTH))) {
+            addNote('escape5', index, LEVEL_JSON5, index + HEX_ESCAPE_LENGTH);
+            const char = String.fromCharCode(parseInt(src.slice(index + 2, index + HEX_ESCAPE_LENGTH), 16));
+            index += HEX_ESCAPE_LENGTH;
+            return char;
+        }
+        addError(index, `Unknown escape \\${code} in a string - write \\\\ for a backslash`, index + 2);
+        index += 2;
+        return code;
+    }
+
+    /**
+     * Reads a \uXXXX escape at the current backslash; one with fewer than four hexadecimal
+     * digits is reported and stands for nothing.
+     * @returns {string} the character it stands for.
+     */
+    function readUnicodeEscape() {
+        const digits = /^[0-9a-fA-F]*/.exec(src.slice(index + 2, Math.min(index + 2 + UNICODE_DIGITS, end)))[0];
+        if (digits.length < UNICODE_DIGITS) {
+            addError(index, '\\u needs four hexadecimal digits, e.g. \\u00e9', index + 2 + digits.length);
+            index += 2 + digits.length;
+            return '';
+        }
+        index += 2 + UNICODE_DIGITS;
+        return String.fromCharCode(parseInt(digits, 16));
     }
 
     /**
@@ -177,7 +304,10 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
     function readValue() {
         moveOverSpace();
         const start = index, char = src[index];
-        if (index >= end) stopParsing(index, open.length ? `The text ends here - a value and a ${open[open.length - 1].type === 'object' ? '}' : ']'} are missing` : 'A value is missing');
+        if (index >= end) {
+            if (open.length) return createMissingValue();        // the container reports that it is never closed
+            stopParsing(index, 'A value is missing');
+        }
         if (char === '{' || char === '[') return readContainer(char);
         if (char === '"' || char === "'") {
             const text = readString(), node = createNode('string', start);
@@ -186,11 +316,23 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
             count++;
             return node;
         }
-        return readNumber(start) || readWord(start) || stopParsing(index, `A value is expected here - found ${formatFoundToken(index)}`);
+        if (open.length && (char === ',' || char === '}' || char === ']')) { addError(index, 'A value is missing here'); return createMissingValue(); }
+        return readNumber(start) || readWord(start) || readUnquotedValue(start);
     }
 
     /**
-     * Reads a number at the current place.
+     * Creates the null node of a value that is missing at the current place.
+     * @returns {DataNode} the node, empty at the current place.
+     */
+    function createMissingValue() {
+        const node = createNode('null', index);
+        node.value = null;
+        node.end = index;
+        return node;
+    }
+
+    /**
+     * Reads a number at the current place; a leading 0 is reported and the number read.
      * @param {number} start - the offset of the value.
      * @returns {DataNode|null} the number's node, null when no number stands here.
      */
@@ -200,8 +342,8 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
         if (!match || /[\w$]/.test(src[index + match[0].length] || '')) return null;
         const text = match[0];
         if (!STRICT_NUMBER.test(text)) {
-            if (/^-?0\d/.test(text)) stopParsing(index, 'A number cannot start with 0 - write it without the leading 0', index + text.length);
-            addNote('number5', index, LEVEL_JSON5);
+            if (/^-?0\d/.test(text)) addError(index, 'A number cannot start with 0 - write it without the leading 0', index + text.length);
+            else addNote('number5', index, LEVEL_JSON5, index + text.length);
         }
         const node = createNode('number', start);
         const sign = text[0] === '-' ? -1 : 1, body = text.replace(/^[+-]/, '');
@@ -215,14 +357,13 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
     /**
      * Reads true, false or null at the current place.
      * @param {number} start - the offset of the value.
-     * @returns {DataNode|null} the node, null when no word stands here.
+     * @returns {DataNode|null} the node, null when no such word stands here.
      */
     function readWord(start) {
         IDENTIFIER.lastIndex = index;
         const match = IDENTIFIER.exec(src);
-        if (!match) return null;
+        if (!match || (match[0] !== 'true' && match[0] !== 'false' && match[0] !== 'null')) return null;
         const word = match[0];
-        if (word !== 'true' && word !== 'false' && word !== 'null') stopParsing(index, `Unexpected "${word.slice(0, WORD_QUOTE_LENGTH)}" - a string needs quotes; other values are numbers, true, false or null`, index + word.length);
         const node = createNode(word === 'null' ? 'null' : 'boolean', start);
         node.value = word === 'null' ? null : word === 'true';
         node.end = index += word.length;
@@ -231,7 +372,40 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
     }
 
     /**
-     * Reads an object or array with all its entries.
+     * Reads text written without quotes where a value stands (up to the next comma, bracket or
+     * line end), reports it with the remedy and keeps it as a string.
+     * @param {number} start - the offset of the value.
+     * @returns {DataNode} the string's node.
+     */
+    function readUnquotedValue(start) {
+        let runEnd = getRunEnd(UNQUOTED_RUN, index);
+        while (runEnd > index + 1 && (src[runEnd - 1] === ' ' || src[runEnd - 1] === '\t')) runEnd--;
+        if (runEnd <= index) runEnd = index + 1;
+        const word = src.slice(index, runEnd);
+        addError(index, getUnquotedMessage(word), runEnd);
+        const node = createNode('string', start);
+        node.value = word;
+        node.end = index = runEnd;
+        count++;
+        return node;
+    }
+
+    /**
+     * Returns the message for text without quotes where a value stands.
+     * @param {string} word - the text.
+     * @returns {string} the message with its remedy.
+     */
+    function getUnquotedMessage(word) {
+        const literal = LITERAL_WORDS[word.toLowerCase()];
+        if (literal && word.toLowerCase() === literal) return `JSON writes ${literal} in small letters - change "${word}" to "${literal}"`;
+        if (literal) return `"${word}" is not a JSON value - write null`;
+        if (/[\p{L}\p{N}]/u.test(word)) return `Unexpected "${word.slice(0, WORD_QUOTE_LENGTH)}" - a string needs quotes; other values are numbers, true, false or null`;
+        return `A value is expected here - found ${formatFoundToken(index)}`;
+    }
+
+    /**
+     * Reads an object or array with all its entries; the errors inside are reported and the
+     * reading goes on to its closing bracket.
      * @param {string} char - '{' or '['.
      * @returns {DataNode} the container's node.
      */
@@ -248,20 +422,26 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
         for (;;) {
             moveOverSpace();
             if (src[index] === close) { if (comma >= 0) addNote('trailing', comma, LEVEL_COMMENTS); index++; break; }
-            if (index >= end) stopParsing(node.start, `This ${char} is never closed - a ${close} is missing`, node.start + 1);
-            const entry = { key: node.entries.length, start: index, node: null, parent: node, index: node.entries.length };
-            if (keys) readEntryKey(entry, keys);
-            else if (src[index] === ',') stopParsing(index, 'One comma too many - a value is missing here');
-            node.entries.push(entry);
-            entry.node = readValue();
-            entry.node.entry = entry;
+            if (index >= end) { addError(node.start, `This ${char} is never closed - a ${close} is missing`, node.start + 1); break; }
+            if (src[index] in OPENERS) { if (closeAtOtherBracket(node, close)) break; continue; }
+            if (src[index] === ',') { addError(index, keys ? 'One comma too many - an entry is missing here' : 'One comma too many - a value is missing here'); index++; continue; }
+            readEntry(node, keys);
             comma = -1;
+            const afterCutString = stringCut;
+            stringCut = false;
             moveOverSpace();
             if (src[index] === ',') { comma = index; index++; continue; }
             if (src[index] === close) { index++; break; }
-            if (index >= end) stopParsing(node.start, `This ${char} is never closed - a ${close} is missing`, node.start + 1);
-            if (/["'{[\w$+\-.]/.test(src[index])) stopParsing(index, 'A comma is missing between the entries');
-            stopParsing(index, `"," or "${close}" is expected here - found ${formatFoundToken(index)}`);
+            if (index >= end) { addError(node.start, `This ${char} is never closed - a ${close} is missing`, node.start + 1); break; }
+            if (src[index] in OPENERS) {
+                if (closeAtOtherBracket(node, close)) break;
+                moveOverSpace();
+                if (src[index] === ',') { comma = index; index++; }
+                continue;
+            }
+            if (/["'{[\w$+\-.]/.test(src[index])) { if (!afterCutString) addError(index, 'A comma is missing between the entries', getTokenEnd(index)); continue; }
+            addError(index, `"," or "${close}" is expected here - found ${formatFoundToken(index)}`);
+            index++;
         }
         node.end = index;
         open.pop();
@@ -269,10 +449,45 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
     }
 
     /**
+     * Reads one entry of an object (key, ":" and value) or of an array (a value) into a container.
+     * @param {DataNode} node - the object or array.
+     * @param {Map<string, DataEntry>|null} keys - the keys of the object so far, null for an array.
+     * @returns {void}
+     */
+    function readEntry(node, keys) {
+        const entry = { key: node.entries.length, start: index, node: null, parent: node, index: node.entries.length };
+        const hasValue = keys ? readEntryKey(entry, keys) : true;
+        node.entries.push(entry);
+        entry.node = hasValue ? readValue() : createMissingValue();
+        entry.node.entry = entry;
+    }
+
+    /**
+     * Handles a closing bracket of the other kind at the current place: when it closes a
+     * container further out, the current one lacks its own bracket and ends here; otherwise the
+     * bracket has no opening one and is passed over. Returns whether the current container ends.
+     * @param {DataNode} node - the container being read.
+     * @param {string} close - its own closing bracket.
+     * @returns {boolean} true when the current container ends before the bracket.
+     */
+    function closeAtOtherBracket(node, close) {
+        const found = src[index], opener = OPENERS[found];
+        const outer = open.slice(0, -1).some(container => (container.type === 'object' ? '{' : '[') === opener);
+        if (outer) {
+            addError(index, `A "${close}" is missing before this "${found}" - the "${OPENERS[close]}" on line ${getLineNumberAt(node.start)} is never closed`);
+            return true;
+        }
+        addError(index, `This "${found}" has no opening "${opener}" - remove it`);
+        index++;
+        return false;
+    }
+
+    /**
      * Reads the key and the ":" of an object entry; notes a key that is twice in the object.
+     * A key without quotes that is no name, and a missing ":", are reported and read on.
      * @param {DataEntry} entry - the entry to fill in.
      * @param {Map<string, DataEntry>} keys - the keys of the object so far.
-     * @returns {void}
+     * @returns {boolean} true when a value follows the key, false when it is missing as well.
      */
     function readEntryKey(entry, keys) {
         if (src[index] === '"' || src[index] === "'") {
@@ -280,21 +495,46 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
             entry.key = text.value;
             entry.keyStart = text.start;
             entry.keyEnd = text.end;
+            if (stringCut) { keys.set(entry.key, entry); return false; }      // the key's own line ends it; its error is reported
+        } else if (!readUnquotedKey(entry)) { moveOverSpace(); if (src[index] !== ':') return false; }     // its error is reported
+        moveOverSpace();
+        const hasColon = src[index] === ':';
+        if (hasColon) index++;
+        else if (index >= end || src[index] === ',' || src[index] === '}' || src[index] === ']') {
+            addError(entry.keyStart, `A ":" and a value are missing after the key "${entry.key.slice(0, KEY_QUOTE_LENGTH)}"`, entry.keyEnd);
         } else {
-            IDENTIFIER.lastIndex = index;
-            const word = IDENTIFIER.exec(src);
-            if (!word) stopParsing(index, src[index] === ',' ? 'One comma too many - an entry is missing here' : `A key in double quotes is expected here - found ${formatFoundToken(index)}`);
-            addNote('ident', index, LEVEL_JSON5);
+            addError(index, `A ":" is missing after the key "${entry.key.slice(0, KEY_QUOTE_LENGTH)}"`, src[index] === '=' ? index + 1 : getTokenEnd(index));
+            if (src[index] === '=') index++;
+        }
+        if (keys.has(entry.key)) problems.push({ pos: entry.keyStart, end: entry.keyEnd, kind: 'warn', msg: `The key "${entry.key.slice(0, KEY_QUOTE_LENGTH)}" is twice in this object - most programs keep only the last one` });
+        keys.set(entry.key, entry);
+        return hasColon || !(index >= end || src[index] === ',' || src[index] === '}' || src[index] === ']');
+    }
+
+    /**
+     * Reads a key written without quotes: a name is a JSON5 note, other text an error that is
+     * kept as the key. Returns whether the key is a name (a command that tells how it went on).
+     * @param {DataEntry} entry - the entry to fill in.
+     * @returns {boolean} true for a name, false for other text reported as an error.
+     */
+    function readUnquotedKey(entry) {
+        IDENTIFIER.lastIndex = index;
+        const word = IDENTIFIER.exec(src);
+        if (word) {
+            addNote('ident', index, LEVEL_JSON5, index + word[0].length);
             entry.key = word[0];
             entry.keyStart = index;
             entry.keyEnd = index += word[0].length;
             entry.bare = true;
+            return true;
         }
-        moveOverSpace();
-        if (src[index] !== ':') stopParsing(index, `A ":" is missing after the key "${entry.key.slice(0, KEY_QUOTE_LENGTH)}"`);
-        index++;
-        if (keys.has(entry.key)) problems.push({ pos: entry.keyStart, end: entry.keyEnd, kind: 'warn', msg: `The key "${entry.key.slice(0, KEY_QUOTE_LENGTH)}" is twice in this object - most programs keep only the last one` });
-        keys.set(entry.key, entry);
+        let runEnd = getRunEnd(UNQUOTED_KEY_RUN, index);
+        while (runEnd > index && (src[runEnd - 1] === ' ' || src[runEnd - 1] === '\t')) runEnd--;
+        addError(index, `A key in double quotes is expected here - found ${formatFoundToken(index)}`, Math.max(runEnd, index + 1));
+        entry.key = src.slice(index, runEnd);
+        entry.keyStart = index;
+        entry.keyEnd = index = runEnd;
+        return false;
     }
 
     /**
@@ -307,9 +547,9 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
             if (!opts.line) problems.push({ pos: 0, end: 0, kind: 'warn', msg: 'The document is empty' });
             return null;
         }
-        const node = readValue();
+        const node = documentRoot = readValue();
         moveOverSpace();
-        if (index < end) { root = node; stopParsing(index, opts.line ? 'Extra text after the value - a line of JSON Lines holds one value' : 'Extra text after the end of the data - a JSON document has one value at the top (usually an object or an array)', end); }
+        if (index < end) addError(index, opts.line ? 'Extra text after the value - a line of JSON Lines holds one value' : 'Extra text after the end of the data - a JSON document has one value at the top (usually an object or an array)', Math.max(getLineEndAt(index), index + 1));
         return node;
     }
 
@@ -333,8 +573,9 @@ export function parseJson(src, from = 0, to = src.length, opts = {}) {
         if (error !== STOP) throw error;
         broken = true;
         closeOpenContainers();
-        root = root || open[0] || null;
+        root = documentRoot || open[0] || null;
     }
+    if (errors) broken = true;
     problems.sort((a, b) => a.pos - b.pos);
     return { format: 'json', docs: [{ root, start: from, end }], problems, broken, dialect: DIALECTS[dialect], comments, count };
 }

@@ -3,10 +3,11 @@
  * behind it, a band on the line with the cursor, and the status below it (lines and size).
  */
 
-import { highlight, escapeHtml } from './datatree.js?v=13';
+import { highlight, escapeHtml } from './datatree.js?v=14';
 import { state, areas, ui, EDITOR, LINE_HEIGHT, NARROW_SCREEN, formatSize } from './state.js?v=2';
 import { getLineIndex, getColumnIndex } from './text-position.js?v=2';
-import { updateHistoryButtons } from './history.js?v=5';
+import { updateHistoryButtons } from './history.js?v=6';
+import { buildMarksHtml } from './problem-marks.js?v=1';
 
 /** Longer code is shown without highlighting, so typing stays fast. */
 const MAX_HIGHLIGHT_LENGTH = 600000;
@@ -53,48 +54,13 @@ export function renderCode() {
 }
 
 /**
- * Gives lines with problems a colored background (one mark per line, the first problem's kind).
+ * Draws the problem marks: a colored background behind each line with a problem and a wavy line
+ * under each problem's exact range.
  * @returns {void}
  */
 export function renderMarks() {
-    const code = state.code;
-    const ranges = getMarkRanges(code);
-    let html = '', last = 0;
-    for (const [start, end, className] of ranges) {
-        if (start < last) continue;
-        html += escapeHtml(code.slice(last, start)) + `<mark class="${className}">` + escapeHtml(code.slice(start, end) || ' ') + '</mark>';
-        last = end;
-    }
-    ui.marks.innerHTML = html + escapeHtml(code.slice(last)) + '\n';
-}
-
-/**
- * Returns the lines to mark, sorted by position.
- * @param {string} code - the code.
- * @returns {Array<[number, number, string]>} start, end and class of each marked line.
- */
-function getMarkRanges(code) {
-    const ranges = [];
-    const seen = new Set();
-    for (const problem of state.problems) {
-        const lineStart = code.lastIndexOf('\n', problem.pos - 1) + 1;
-        if (seen.has(lineStart)) continue;
-        seen.add(lineStart);
-        let lineEnd = code.indexOf('\n', lineStart);
-        if (lineEnd < 0) lineEnd = code.length;
-        ranges.push([lineStart, Math.max(lineEnd, lineStart + 1), getProblemClass(problem.kind)]);
-    }
-    ranges.sort((a, b) => a[0] - b[0]);
-    return ranges;
-}
-
-/**
- * Returns the CSS class of a problem's mark and list entry.
- * @param {string} kind - the kind of problem: "error", "schema" or a note.
- * @returns {string} "err", "schema" or "warn".
- */
-export function getProblemClass(kind) {
-    return kind === 'error' ? 'err' : kind === 'schema' ? 'schema' : 'warn';
+    const problems = state.problems.map(problem => ({ start: problem.pos, end: problem.end, kind: problem.kind }));
+    ui.marks.innerHTML = buildMarksHtml(state.code, problems);
 }
 
 /**

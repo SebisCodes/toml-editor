@@ -30,24 +30,24 @@
  */
 
 import { getAddedFormat } from './datatree-core.js?v=3';
-import { parseJson, parseJsonl, isJsonLines } from './datatree-json.js?v=4';
-import { parseYaml } from './datatree-yaml.js?v=4';
+import { parseJson, parseJsonl, isJsonLines } from './datatree-json.js?v=5';
+import { parseYaml } from './datatree-yaml.js?v=5';
 import { findKey } from './datatree-values.js?v=4';
-import { editCode } from './datatree-edit.js?v=4';
+import { editCode } from './datatree-edit.js?v=5';
 import { readTemplateCode, getTemplateRoleFinder } from './datatree-template.js?v=1';
 import { buildExampleText } from './datatree-examples.js?v=1';
 
 export {
     TYPES, importYamlLibrary, getYamlLibrary, addFormat, getAliasTarget, setOwnProperty,
 } from './datatree-core.js?v=3';
-export { parseJson, parseJsonl, isJsonLines } from './datatree-json.js?v=4';
-export { parseYaml } from './datatree-yaml.js?v=4';
+export { parseJson, parseJsonl, isJsonLines } from './datatree-json.js?v=5';
+export { parseYaml } from './datatree-yaml.js?v=5';
 export {
     VALUE_LIMIT, TooManyValues, getPlainValue, getModelValue, getPath, getDocIndex, formatPath, parsePath,
     getNodeAtPath, findKey, getNodeAtPosition, runForEachNode,
 } from './datatree-values.js?v=4';
 export { getSchemaProblems } from './datatree-schema.js?v=4';
-export { getIndentUnit, getFreeKey, convertValue, editCode } from './datatree-edit.js?v=4';
+export { getIndentUnit, getFreeKey, convertValue, editCode } from './datatree-edit.js?v=5';
 export { escapeHtml, highlight } from './datatree-highlight.js?v=3';
 export { createTree } from './datatree-view.js?v=5';
 export {

@@ -33,6 +33,9 @@
     --c-special: #2b6cb0;
     --mark-sel: rgba(26, 115, 232, 0.14);
     --mark-err: rgba(198, 47, 47, 0.16);
+    --mark-err-line: #d0342c;
+    --mark-warn-line: #b7791f;
+    --mark-schema-line: #7a3dd8;
     --r: 10px;
     --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
     color-scheme: light dark;
@@ -70,6 +73,9 @@
         --c-special: #7cb7ff;
         --mark-sel: rgba(90, 162, 255, 0.2);
         --mark-err: rgba(255, 107, 107, 0.22);
+        --mark-err-line: #ff7b72;
+        --mark-warn-line: #e3b341;
+        --mark-schema-line: #b392f0;
     }
 }
 :root[data-theme="dark"] {
@@ -102,6 +108,9 @@
     --c-special: #7cb7ff;
     --mark-sel: rgba(90, 162, 255, 0.2);
     --mark-err: rgba(255, 107, 107, 0.22);
+    --mark-err-line: #ff7b72;
+    --mark-warn-line: #e3b341;
+    --mark-schema-line: #b392f0;
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
@@ -258,9 +267,14 @@ input[type=color] { width: 34px; height: 30px; padding: 2px; border: 1px solid v
 }
 .layer { position: absolute; inset: 0 auto auto 0; min-width: 100%; pointer-events: none; will-change: transform; overflow: visible; }
 .marks { color: transparent; }
-.marks mark { color: transparent; border-radius: 3px; }
+.marks mark { display: inline; padding: 0; border: 0; color: transparent; border-radius: 3px; }
 .marks mark.sel { background: var(--mark-sel); box-shadow: 0 0 0 1px var(--mark-sel); }
 .marks mark.err { background: var(--mark-err); }
+/* The wavy line under a problem's exact range (problem-marks.js), drawn on the layer's transparent text. */
+.marks .underline { display: inline; padding: 0; border: 0; background: none; text-decoration-line: underline; text-decoration-style: wavy; text-decoration-thickness: 1.5px; text-underline-offset: 2px; text-decoration-skip-ink: none; }
+.marks .underline.err { text-decoration-color: var(--mark-err-line); }
+.marks .underline.warn { text-decoration-color: var(--mark-warn-line); }
+.marks .underline.schema { text-decoration-color: var(--mark-schema-line); }
 #code {
     position: absolute; inset: 0; width: 100%; height: 100%; resize: none; outline: none;
     background: transparent; color: transparent; caret-color: var(--brand);

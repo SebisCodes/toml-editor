@@ -7,12 +7,12 @@
  * whose text holds an example is read-only.
  */
 
-import { createTree, formatPath, getTemplateEditRefusal } from './datatree.js?v=13';
+import { createTree, formatPath, getTemplateEditRefusal } from './datatree.js?v=14';
 import { state, areas, ui, getElement, showToast, translate, SYNTAX_ERROR_FIRST, CHOOSE_VALUE } from './state.js?v=2';
-import { showCodePosition, showLineBand } from './code-view.js?v=5';
-import { renderNode } from './node-panel.js?v=5';
-import { getTypedValue, editData, runEntryAction } from './tree-edit.js?v=5';
-import { getTreeCodeRange, getTreeNodeAtCode, getExampleEditRefusal } from './tree-views.js?v=1';
+import { showCodePosition, showLineBand } from './code-view.js?v=6';
+import { renderNode } from './node-panel.js?v=6';
+import { getTypedValue, editData, runEntryAction } from './tree-edit.js?v=6';
+import { getTreeCodeRange, getTreeNodeAtCode, getExampleEditRefusal } from './tree-views.js?v=2';
 
 /** How long the search waits after typing, in milliseconds. */
 const SEARCH_DELAY = 160;

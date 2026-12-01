@@ -7,15 +7,15 @@
  * (tree-views.js); a change of text that holds an example is refused with a message.
  */
 
-import { editCode, getDocIndex, getAliasTarget } from './datatree.js?v=13';
-import { isDateTime } from './toml.js?v=7';
+import { editCode, getDocIndex, getAliasTarget } from './datatree.js?v=14';
+import { isDateTime } from './toml.js?v=8';
 import {
     state, areas, EDITOR, SYNTAX_ERROR_FIRST, CHOOSE_VALUE, ROOT_IS_VALUE, hasData, showToast,
 } from './state.js?v=2';
-import { setCode, addPendingHistoryStep } from './history.js?v=5';
-import { showCodePosition } from './code-view.js?v=5';
-import { renderNode } from './node-panel.js?v=5';
-import { getTreeCodeRange, getTreePlace, getTemplateChange } from './tree-views.js?v=1';
+import { setCode, addPendingHistoryStep } from './history.js?v=6';
+import { showCodePosition } from './code-view.js?v=6';
+import { renderNode } from './node-panel.js?v=6';
+import { getTreeCodeRange, getTreePlace, getTemplateChange } from './tree-views.js?v=2';
 
 /**
  * A number as typed into the tree, as TOML writes it: decimal with "_" between digits, a

@@ -3,12 +3,12 @@
  * line and column. A click on a problem selects its place in the code and its value in the tree.
  */
 
-import { escapeHtml } from './datatree.js?v=13';
-import { getTreeNodeAtCode } from './tree-views.js?v=1';
+import { escapeHtml } from './datatree.js?v=14';
+import { getTreeNodeAtCode } from './tree-views.js?v=2';
 import { state, areas, ui, NARROW_SCREEN } from './state.js?v=2';
-import { getLineIndex, getColumnIndex } from './text-position.js?v=2';
-import { showCodePosition, getProblemClass } from './code-view.js?v=5';
-import { showPane } from './layout.js?v=5';
+import { showCodePosition } from './code-view.js?v=6';
+import { formatProblemPlace, getMarkClass, getProblemRange } from './problem-marks.js?v=1';
+import { showPane } from './layout.js?v=6';
 
 /** The most problems the list shows. */
 const MAX_LISTED_PROBLEMS = 80;
@@ -53,8 +53,8 @@ function getProblemCounts(problems) {
  * @returns {string} the HTML of the entry.
  */
 function renderProblemItem(problem, index) {
-    const className = getProblemClass(problem.kind);
-    return `<li class="${className}"><div class="pr-row" role="button" tabindex="0" data-prob="${index}"><span class="kind">${PROBLEM_SIGN[className]}</span><span class="line-number">Line ${getLineIndex(problem.pos) + 1}, column ${getColumnIndex(problem.pos) + 1}</span><span>${escapeHtml(problem.msg)}</span></div></li>`;
+    const className = getMarkClass(problem.kind);
+    return `<li class="${className}"><div class="pr-row" role="button" tabindex="0" data-prob="${index}"><span class="kind">${PROBLEM_SIGN[className]}</span><span class="line-number">${formatProblemPlace(state.code, problem.pos)}</span><span>${escapeHtml(problem.msg)}</span></div></li>`;
 }
 
 /**
@@ -82,7 +82,8 @@ function showClickedProblem(event) {
     if (!row) return;
     const problem = state.problems[+row.dataset.prob];
     if (NARROW_SCREEN.matches) showPane('code');
-    showCodePosition(problem.pos, true, Math.max(problem.pos, Math.min(problem.end ?? problem.pos, state.code.length)));
+    const range = getProblemRange(state.code, problem.pos, problem.end);
+    showCodePosition(range.start, true, range.end);
     const node = getTreeNodeAtCode(problem.pos);
     if (node) areas.tree.selectNode(node);
 }

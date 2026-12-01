@@ -17,8 +17,8 @@
  * use: the code read with its placeholders as the data tree reads them.
  */
 
-import { parseToml } from './toml-read.js?v=3';
-import { readTemplateCode } from './datatree.js?v=13';
+import { parseToml } from './toml-read.js?v=4';
+import { readTemplateCode } from './datatree.js?v=14';
 import { TemplateExpansionError } from './template-expansion.js?v=2';
 
 /** A line break in any form. */

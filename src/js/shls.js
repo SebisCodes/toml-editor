@@ -92,9 +92,19 @@ const VALUE_LIKE_BOOLEAN = /^(true|false)$/i;
 const VALUE_LIKE_DATE = /^\d{4}-\d{2}-\d{2}/;
 /** The spaces and tabs at the start of a code line. */
 const LEADING_INDENTATION = /^[ \t]*/;
+/** A space or tab at the start of a line, which the indentation checks report. */
+const LEADING_INDENTATION_CHARACTER = /^[ \t]/;
 
 /** The message of a control line inside a key block or a record. */
 const MISPLACED_CONTROL_LINE = 'A line of section tags belongs between complete records';
+/** The message of a tab at the start of a line, which makes the line a section name. */
+const TAB_AS_SECTION = 'A tab in the indentation - SHLS counts spaces only, so this line is read as a section name; indent it with spaces';
+/** The message of a tab after the leading spaces, which the readers pass over. */
+const TAB_PASSED_OVER = 'A tab in the indentation - SHLS counts spaces only, so the tab is passed over; indent with spaces';
+/** The message of an indented first line, which the readers strip and read as a section name. */
+const FIRST_LINE_INDENTED = 'The first line is read as a section name, as SHLS strips the text - remove its indentation';
+/** The message of a line the readers ignore. */
+const IGNORED_LINE = 'SHLS readers ignore this line - its indentation differs from the values of its record; indent it like them';
 /** The text of a nested key or value that the editor shows as a placeholder. */
 const PLACEHOLDER_TEXT = 'PH';
 /** The highlighting class of each line role; other roles are values. */
@@ -184,11 +194,20 @@ const VALUE_WHITESPACE_RUN = /[\s\x1c-\x1e\x85]+/g;
  */
 
 /**
- * A problem of the code, shown with its line.
+ * A problem of the code, shown with its line and the exact range on that line.
  * @typedef {object} ShlsProblem
  * @property {number} line - the 0-based line of the code.
  * @property {'error'|'warn'} kind - how serious it is.
  * @property {string} msg - the message for the user.
+ * @property {number} [column] - the 0-based column where the range starts.
+ * @property {number} [endColumn] - the 0-based column after the range, on the same line.
+ */
+
+/**
+ * The range of a problem on its line.
+ * @typedef {object} LineRange
+ * @property {number} [column] - the 0-based column where the range starts.
+ * @property {number} [endColumn] - the 0-based column after the range.
  */
 
 /**
@@ -1368,10 +1387,34 @@ function getProblems(decoder, sections, roles, unit, context) {
  * @param {number} line - the 0-based code line.
  * @param {'error'|'warn'} kind - how serious it is.
  * @param {string} msg - the message.
+ * @param {LineRange} [range={}] - the exact range on the line, when the check knows it.
  * @returns {ShlsProblem} the problem.
  */
-function createProblem(line, kind, msg) {
-    return { line, kind, msg };
+function createProblem(line, kind, msg, range = {}) {
+    return { line, kind, msg, ...range };
+}
+
+/**
+ * Returns the range of a line's text: from the first character after the indentation to the last
+ * character that is no white space.
+ * @param {string|undefined} text - the code line.
+ * @returns {LineRange} the range; column and endColumn equal on a line without text.
+ */
+function getTextRange(text) {
+    const line = text || '';
+    const column = LEADING_INDENTATION.exec(line)[0].length;
+    const endColumn = Math.max(column, line.trimEnd().length);
+    return { column, endColumn };
+}
+
+/**
+ * Returns the range of a code line's text by its index.
+ * @param {string[]} codeLines - the code lines.
+ * @param {number} line - the 0-based code line.
+ * @returns {LineRange} the range of its text.
+ */
+function getLineTextRange(codeLines, line) {
+    return getTextRange(codeLines[line]);
 }
 
 /**
@@ -1409,8 +1452,9 @@ function formatSpaces(count) {
 }
 
 /**
- * Adds the indentation problems: whole levels of spaces, no tabs, one level at a time. Control
- * lines of a template are passed over, as the server removes them.
+ * Adds the indentation problems: whole levels of spaces, no tabs, one level at a time, the first
+ * line without indentation. Control lines of a template are passed over, as the server removes
+ * them; each problem marks the tab, the indentation or the spaces beyond one level deeper.
  * @param {ShlsProblem[]} problems - the list to add to.
  * @param {string[]} codeLines - the code lines.
  * @param {number} unit - the spaces per level.
@@ -1418,21 +1462,33 @@ function formatSpaces(count) {
  * @returns {void}
  */
 function addIndentationProblems(problems, codeLines, unit, roles) {
+    const firstTextLine = codeLines.findIndex(text => text.trim() !== '');
     let previousLevel = 0, hasPreviousText = false;
     for (let line = 0; line < codeLines.length; line++) {
         const text = codeLines[line];
         if (!text.trim() || roles[line] === 'control') continue;
         const indentation = LEADING_INDENTATION.exec(text)[0];
-        if (indentation.includes('\t')) {
-            problems.push(createProblem(line, 'error', 'A tab in the indentation - SHLS counts spaces only, so this line is read as a section name'));
-            continue;
-        }
         const width = indentation.length;
-        if (width % unit) problems.push(createProblem(line, 'warn', `Indented by ${formatSpaces(width)} - not a whole level (${formatSpaces(unit)} per level)`));
-        else if (hasPreviousText && width / unit > previousLevel + 1) problems.push(createProblem(line, 'warn', `Indented ${width / unit - previousLevel} levels deeper than the line above - one level at a time`));
-        previousLevel = Math.floor(width / unit);
+        if (indentation.includes('\t')) addTabProblem(problems, line, indentation);
+        else if (line === firstTextLine && width) problems.push(createProblem(line, 'warn', FIRST_LINE_INDENTED, { column: 0, endColumn: width }));
+        else if (width % unit) problems.push(createProblem(line, 'warn', `Indented by ${formatSpaces(width)} - not a whole level of ${unit} spaces; indent by a multiple of ${unit}`, { column: 0, endColumn: width }));
+        else if (hasPreviousText && width / unit > previousLevel + 1) problems.push(createProblem(line, 'warn', `Indented ${width / unit - previousLevel} levels deeper than the line above - one level at a time`, { column: (previousLevel + 1) * unit, endColumn: width }));
+        previousLevel = line === firstTextLine ? 0 : Math.floor(getIndentLevel(text) / unit);
         hasPreviousText = true;
     }
+}
+
+/**
+ * Adds the problem of a tab in the indentation, marking the tabs: a tab as the first character
+ * makes the line a section name, a tab after spaces is passed over.
+ * @param {ShlsProblem[]} problems - the list to add to.
+ * @param {number} line - the 0-based code line.
+ * @param {string} indentation - the spaces and tabs at the start of the line.
+ * @returns {void}
+ */
+function addTabProblem(problems, line, indentation) {
+    const range = { column: indentation.indexOf('\t'), endColumn: indentation.lastIndexOf('\t') + 1 };
+    problems.push(createProblem(line, 'error', indentation[0] === '\t' ? TAB_AS_SECTION : TAB_PASSED_OVER, range));
 }
 
 /**
@@ -1445,18 +1501,25 @@ function addIndentationProblems(problems, codeLines, unit, roles) {
  * @returns {void}
  */
 function addDecoderProblems(problems, decoder, roles, context) {
-    const toCodeLine = context.toCodeLine;
+    const { toCodeLine, codeLines } = context;
     for (const index of decoder.ignoredLines) {
-        if (roles[toCodeLine(index)] === 'ignored') problems.push(createProblem(toCodeLine(index), 'warn', 'SHLS readers ignore this line - its indentation does not fit the key block'));
+        const line = toCodeLine(index);
+        if (roles[line] === 'ignored') problems.push(createProblem(line, 'warn', IGNORED_LINE, getLineTextRange(codeLines, line)));
     }
     for (const keyBlock of decoder.keyBlocksAfterBlank) {
-        problems.push(createProblem(toCodeLine(keyBlock.line), 'warn', `"${keyBlock.sec}" has no key block yet - these lines are read as its keys (the key block follows the section name directly)`));
+        const line = toCodeLine(keyBlock.line);
+        problems.push(createProblem(line, 'warn', `"${keyBlock.sec}" has no key block yet - these lines are read as its keys (the key block follows the section name directly)`, getLineTextRange(codeLines, line)));
     }
-    for (const index of decoder.misplacedControlLines) problems.push(createProblem(toCodeLine(index), 'error', MISPLACED_CONTROL_LINE));
+    for (const index of decoder.misplacedControlLines) {
+        const line = toCodeLine(index);
+        problems.push(createProblem(line, 'error', MISPLACED_CONTROL_LINE, getLineTextRange(codeLines, line)));
+    }
 }
 
 /**
- * Adds the problems of one section: its key block, the blank lines after it and its records.
+ * Adds the problems of one section: a section line without a key block (a section line indented by
+ * a space or tab has its own indentation problem), its key block, the blank lines after it and its
+ * records.
  * @param {ShlsProblem[]} problems - the list to add to.
  * @param {ShlsSection} section - the section.
  * @param {string[]} codeLines - the code lines.
@@ -1464,24 +1527,28 @@ function addDecoderProblems(problems, decoder, roles, context) {
  * @returns {void}
  */
 function addSectionProblems(problems, section, codeLines, roles) {
-    if (section.keys) addKeyProblems(problems, section.keys);
+    if (!section.keys && !LEADING_INDENTATION_CHARACTER.test(codeLines[section.line] || '')) problems.push(createProblem(section.line, 'warn', `The section "${section.name}" has no key block - put its keys on the lines below it, indented, or indent this line if it is a value`, getLineTextRange(codeLines, section.line)));
+    if (section.keys) addKeyProblems(problems, section.keys, codeLines);
     if (section.keys && section.keyEnd != null) addKeyBlockGapProblem(problems, section, codeLines, roles);
     for (const block of section.blocks) addRecordProblems(problems, block.records, section, section.keys ? section.keys.length : 0, codeLines, roles);
 }
 
 /**
- * Adds the problems of keys at one level and below: a key twice, keys that look like values.
+ * Adds the problems of keys at one level and below, each marking its key: a key twice, keys that
+ * look like values.
  * @param {ShlsProblem[]} problems - the list to add to.
  * @param {ShlsKey[]} keys - the keys.
+ * @param {string[]} codeLines - the code lines.
  * @returns {void}
  */
-function addKeyProblems(problems, keys) {
+function addKeyProblems(problems, keys, codeLines) {
     const seen = new Set();
     for (const key of keys) {
-        if (seen.has(key.name)) problems.push(createProblem(key.line, 'error', `The key "${key.name}" is twice in the key block - only one of them keeps its values. Is the blank line between the key block and the records missing?`));
+        const range = getLineTextRange(codeLines, key.line);
+        if (seen.has(key.name)) problems.push(createProblem(key.line, 'error', `The key "${key.name}" is twice in the key block - only one of them keeps its values. Is the blank line between the key block and the records missing?`, range));
         seen.add(key.name);
-        if (isValueLike(key.name)) problems.push(createProblem(key.line, 'warn', `"${key.name}" looks like a value but stands in the key block - records follow the key block after exactly one blank line`));
-        if (key.sub) addKeyProblems(problems, key.sub);
+        if (isValueLike(key.name)) problems.push(createProblem(key.line, 'warn', `"${key.name}" looks like a value but stands in the key block - records follow the key block after exactly one blank line`, range));
+        if (key.sub) addKeyProblems(problems, key.sub, codeLines);
     }
 }
 
@@ -1502,7 +1569,7 @@ function addKeyBlockGapProblem(problems, section, codeLines, roles) {
         next++;
     }
     if (blankLines > 1 && next < codeLines.length && /^ /.test(codeLines[next])) {
-        problems.push(createProblem(afterKeys, 'warn', `${blankLines} blank lines after the key block of "${section.name}" - exactly one belongs there`));
+        problems.push(createProblem(afterKeys, 'warn', `${blankLines} blank lines after the key block of "${section.name}" - exactly one belongs there`, { column: 0 }));
     }
 }
 
@@ -1518,7 +1585,7 @@ function addKeyBlockGapProblem(problems, section, codeLines, roles) {
  */
 function addRecordProblems(problems, records, owner, keyCount, codeLines, roles) {
     for (const record of records) {
-        if (record.short) problems.push(createProblem(record.start, 'warn', `This record of "${owner.name}" has ${record.fields.length} of ${keyCount} values - its last keys are missing in the data`));
+        if (record.short) problems.push(createProblem(record.start, 'warn', `This record of "${owner.name}" has ${record.fields.length} of ${keyCount} values - add the values of its last keys (- for an empty one)`, getLineTextRange(codeLines, record.start)));
     }
     addRecordSeparatorProblems(problems, records, owner, keyCount, codeLines, roles);
     for (const record of records) {
@@ -1547,9 +1614,9 @@ function addRecordSeparatorProblems(problems, records, owner, keyCount, codeLine
     const separated = starts.filter(line => hasBlankLineBefore(codeLines, line, roles)).length;
     if (!(records.length >= 2 && separated >= 1 && separated >= starts.length - 1 && separated < starts.length)) return;
     records.forEach((record, recordIndex) => {
-        if (recordIndex && !hasBlankLineBefore(codeLines, record.start, roles)) problems.push(createProblem(record.start, 'warn', `No blank line before this record of "${owner.name}" while the others have one - the record above may have more values than the key block (${keyCount})`));
+        if (recordIndex && !hasBlankLineBefore(codeLines, record.start, roles)) problems.push(createProblem(record.start, 'warn', `No blank line before this record of "${owner.name}" while the others have one - the record above may have more values than the key block (${keyCount})`, getLineTextRange(codeLines, record.start)));
         record.fields.forEach((field, fieldIndex) => {
-            if (fieldIndex && hasBlankLineBefore(codeLines, field.line, roles) && !(record.fields[fieldIndex - 1].sub)) problems.push(createProblem(field.line, 'warn', `A blank line inside a record of "${owner.name}" - the record may have fewer values than the key block (${keyCount})`));
+            if (fieldIndex && hasBlankLineBefore(codeLines, field.line, roles) && !(record.fields[fieldIndex - 1].sub)) problems.push(createProblem(field.line, 'warn', `A blank line inside a record of "${owner.name}" - the record may have fewer values than the key block (${keyCount})`, getLineTextRange(codeLines, field.line)));
         });
     });
 }

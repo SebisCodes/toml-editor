@@ -3,12 +3,12 @@
  * around the editor or ?src= (importExternalDocument, called by sync.js).
  */
 
-import { parse, mergeData, getModelValue } from './datatree.js?v=13';
+import { parse, mergeData, getModelValue } from './datatree.js?v=14';
 import { store } from './files.js?v=8';
 import { VIEWER } from './sync.js?v=25';
 import { state, ui, EDITOR, AI_DOCUMENT, showToast } from './state.js?v=2';
-import { setCode } from './history.js?v=5';
-import { createDocument, openDocument } from './documents.js?v=5';
+import { setCode } from './history.js?v=6';
+import { createDocument, openDocument } from './documents.js?v=6';
 
 /**
  * Which document a received document goes to.

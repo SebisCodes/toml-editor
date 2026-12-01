@@ -6,13 +6,13 @@
  */
 
 import { state, ui, getElement } from './state.js?v=2';
-import { getActiveTemplateSyntax } from './datatree.js?v=13';
-import { writeCodeRange } from './code-input.js?v=5';
-import { addHistoryStep, addPendingHistoryStep } from './history.js?v=5';
-import { renderTreeView } from './model.js?v=5';
+import { getActiveTemplateSyntax } from './datatree.js?v=14';
+import { writeCodeRange } from './code-input.js?v=6';
+import { addHistoryStep, addPendingHistoryStep } from './history.js?v=6';
+import { renderTreeView } from './model.js?v=6';
 import { startViewSwitch, showViewSwitch, showViewNote, createPlaceholderBox } from './template-controls.js?v=2';
 import { buildDocumentPlaceholders } from './template-examples.js?v=2';
-import { getViewMode, setViewMode, isExampleViewFailed, getTemplateExamples } from './tree-views.js?v=1';
+import { getViewMode, setViewMode, isExampleViewFailed, getTemplateExamples } from './tree-views.js?v=2';
 
 /** The box, once connected. */
 let placeholderBox = null;

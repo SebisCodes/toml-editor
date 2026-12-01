@@ -17,7 +17,9 @@
  *
  * parseToml() runs these steps:
  *   1. read the code line by line: comments, [headers] and [[headers]], key = value lines;
- *      the first error stops the reading and is kept as a problem;
+ *      an error ends its line and is kept as a problem; the reading goes on at the next line
+ *      that starts a key, a [header] or a comment (up to MAX_ERRORS errors); a wrong character
+ *      inside a string is kept as a problem while the string is read on;
  *   2. give every section its span (with the comments right above its header);
  *   3. let every table cover the spans of its places;
  *   4. return the model with the problems and at(), which finds the value at a position.
@@ -61,8 +63,20 @@ const INTEGER_TOO_LARGE = 'This integer is too large for TOML (more than 64 bits
 const INTEGER_NOT_EXACT = 'This integer is larger than a browser can hold exactly - in a conversion its last digits change';
 const INLINE_TABLE_CLOSED = 'is an inline table { } - it cannot get more keys afterwards';
 const NOT_A_TABLE = 'already has a value - it cannot be a table too';
-/** Thrown by stopWithError(): the first error ends the reading. */
+/** Thrown by stopWithError(): an error ends the reading of its line. */
 const STOP = {};
+/** The most errors one document reports; the reading stops at the next one. */
+const MAX_ERRORS = 50;
+/** How many lines after an inline table spread over lines are searched for its "}". */
+const MAX_INLINE_LINES = 20;
+/** One part of a key: bare, or in double or single quotes. */
+const KEY_PART = String.raw`(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')`;
+/** A line that starts a key = value: a key, maybe dotted, and "=". */
+const KEY_LINE = new RegExp(String.raw`[ \t]*${KEY_PART}(?:[ \t]*\.[ \t]*${KEY_PART})*[ \t]*=`, 'y');
+/** A line that starts a [header] or [[header]]: a key after the brackets, no comma. */
+const HEADER_LINE = /[ \t]*\[\[?[ \t]*[A-Za-z0-9_\-"'][^,=\]\r\n]*(?:\]|\r?$|\r?\n)/y;
+/** A line with nothing to read: blank or a comment. */
+const QUIET_LINE = /[ \t]*(?:#|\r?\n|$)/y;
 
 let nextNodeId = FIRST_NODE_ID;
 
@@ -268,6 +282,72 @@ function setNodeLocked(node) {
 }
 
 /**
+ * Creates a table outside the model, for the lines below a header that has an error.
+ * @param {number} start - where the header starts.
+ * @returns {TomlNode} the table.
+ */
+function createDetachedTable(start) {
+    const table = createNode('object', start);
+    table.entries = [];
+    table.lines = [];
+    return table;
+}
+
+/**
+ * Tells whether a line holds a "}" outside strings and its comment.
+ * @param {string} line - the line.
+ * @returns {boolean} true when a "}" stands in the code of the line.
+ */
+function hasClosingBrace(line) {
+    let quote = '';
+    for (let index = 0; index < line.length; index++) {
+        const character = line[index];
+        if (quote) {
+            if (character === '\\' && quote === '"') index++;
+            else if (character === quote) quote = '';
+        } else if (character === '#') return false;
+        else if (character === '"' || character === "'") quote = character;
+        else if (character === '}') return true;
+    }
+    return false;
+}
+
+/**
+ * Tells whether a line starts something the reader can go on with after an error: a key =
+ * value, a [header], a comment or nothing.
+ * @param {string} src - the code.
+ * @param {number} lineStart - where the line starts.
+ * @returns {boolean} true for such a line.
+ */
+function isStatementLine(src, lineStart) {
+    QUIET_LINE.lastIndex = lineStart;
+    return QUIET_LINE.test(src) || isOpeningLine(src, lineStart);
+}
+
+/**
+ * Tells whether a line starts a key = value or a [header].
+ * @param {string} src - the code.
+ * @param {number} lineStart - where the line starts.
+ * @returns {boolean} true for such a line.
+ */
+function isOpeningLine(src, lineStart) {
+    if (isKeyLine(src, lineStart)) return true;
+    HEADER_LINE.lastIndex = lineStart;
+    return HEADER_LINE.test(src);
+}
+
+/**
+ * Tells whether a line starts a key = value.
+ * @param {string} src - the code.
+ * @param {number} lineStart - where the line starts.
+ * @returns {boolean} true for such a line.
+ */
+function isKeyLine(src, lineStart) {
+    KEY_LINE.lastIndex = lineStart;
+    return KEY_LINE.test(src);
+}
+
+/**
  * Reads TOML code into the model of datatree.js (the steps in the header).
  * @param {string} text - the code.
  * @returns {import('./datatree-core.js').DataModel} one document, its problems, the number of
@@ -318,6 +398,9 @@ class TomlReader {
         this.current = this.root;
         this.section = null;
         this.broken = false;
+        this.errorCount = 0;
+        /** Where the reading goes on after an error, -1 for the line after it. */
+        this.resume = -1;
     }
 
     /**
@@ -325,12 +408,40 @@ class TomlReader {
      * @param {number} position - where the error starts.
      * @param {string} message - the message for the user.
      * @param {number} [end] - where the place ends.
+     * @param {number} [resume] - where the reading goes on; -1 for the next line after the error.
      * @returns {never} it always throws.
      * @throws {object} STOP, caught by readDocument().
      */
-    stopWithError(position, message, end = position + 1) {
-        this.problems.push({ pos: position, end: Math.min(Math.max(end, position + 1), Math.max(this.length, position + 1)), kind: 'error', msg: message });
+    stopWithError(position, message, end = position + 1, resume = -1) {
+        this.addError(position, message, end);
+        this.resume = resume;
         throw STOP;
+    }
+
+    /**
+     * Notes an error at a place and lets the reading go on; the error after MAX_ERRORS stops it.
+     * A place on a line break or at the end of the code gets an empty range: its mark stands at
+     * the end of the line.
+     * @param {number} position - where the error starts.
+     * @param {string} message - the message for the user.
+     * @param {number} [end] - where the place ends.
+     * @returns {void}
+     * @throws {object} STOP when the document has MAX_ERRORS errors.
+     */
+    addError(position, message, end = position + 1) {
+        const atLineEnd = position >= this.length || this.src[position] === '\n' || this.src[position] === '\r';
+        this.problems.push({ pos: position, end: atLineEnd ? position : Math.min(Math.max(end, position + 1), this.length), kind: 'error', msg: message });
+        this.broken = true;
+        if (++this.errorCount >= MAX_ERRORS) { this.resume = this.length; throw STOP; }
+    }
+
+    /**
+     * Returns the 1-based line of a place in the code, for a message.
+     * @param {number} position - the position.
+     * @returns {number} the line.
+     */
+    getLineNumber(position) {
+        return this.src.slice(0, position).split('\n').length;
     }
 
     /**
@@ -359,20 +470,38 @@ class TomlReader {
     }
 
     /**
-     * Reads the whole code: line breaks, comments, headers and key = value lines. The first
-     * error ends the reading and marks the model as broken.
+     * Reads the whole code: line breaks, comments, headers and key = value lines. An error ends
+     * its line and marks the model as broken; the reading goes on at the next line that starts
+     * something, until MAX_ERRORS errors.
      * @returns {void}
      * @throws {Error} any error other than the reader's own stop.
      */
     readDocument() {
-        try {
-            if (this.src.charCodeAt(0) === BYTE_ORDER_MARK) this.position = 1;
-            while (this.position < this.length) this.readLine();
-        } catch (error) {
-            if (error !== STOP) throw error;
-            this.broken = true;
+        if (this.src.charCodeAt(0) === BYTE_ORDER_MARK) this.position = 1;
+        while (this.position < this.length && this.errorCount < MAX_ERRORS) {
+            try {
+                this.readLine();
+            } catch (error) {
+                if (error !== STOP) throw error;
+                this.moveToNextStatement();
+            }
         }
         for (const table of this.pending) table.explicit = true;
+    }
+
+    /**
+     * Moves after an error to the next line that starts a key = value, a [header], a comment or
+     * is blank; the lines in between (the rest of an array or a string) are passed over. Arrays
+     * and inline tables left open by the error are closed.
+     * @returns {void}
+     */
+    moveToNextStatement() {
+        const src = this.src;
+        this.depth = 0;
+        let lineStart = this.resume >= 0 ? this.resume : getLineEnd(src, this.problems[this.problems.length - 1].pos) + 1;
+        this.resume = -1;
+        while (lineStart < this.length && !isStatementLine(src, lineStart)) lineStart = getLineEnd(src, lineStart) + 1;
+        this.position = Math.min(Math.max(lineStart, 0), this.length);
     }
 
     /**
@@ -449,7 +578,7 @@ class TomlReader {
         this.comments++;
         while (this.position < this.length && src[this.position] !== '\n' && !(src[this.position] === '\r' && src[this.position + 1] === '\n')) {
             const character = src[this.position];
-            if (CONTROL_CHARACTER.test(character) && character !== '\t') this.stopWithError(this.position, character === '\r' ? 'A line break needs \\n (a carriage return alone is not allowed)' : 'A control character is not allowed in a comment');
+            if (CONTROL_CHARACTER.test(character) && character !== '\t') this.addError(this.position, character === '\r' ? 'A line break needs \\n (a carriage return alone is not allowed)' : 'A control character is not allowed in a comment');
             this.position++;
         }
     }
@@ -479,7 +608,10 @@ class TomlReader {
         const src = this.src, letter = src[this.position + 1];
         if (letter in ESCAPES) { this.position += 2; return ESCAPES[letter]; }
         if (letter === 'u' || letter === 'U') return this.readUnicodeEscape(letter);
-        return this.stopWithError(this.position, `Unknown escape \\${letter === undefined || letter === '\n' ? '' : letter} in a string - write \\\\ for a backslash`, this.position + 2);
+        if (letter === undefined || letter === '\n' || letter === '\r') this.stopWithError(this.position, 'Unknown escape \\ in a string - write \\\\ for a backslash', this.position + 1);
+        this.addError(this.position, `Unknown escape \\${letter} in a string - write \\\\ for a backslash`, this.position + 2);
+        this.position += 2;
+        return letter;
     }
 
     /**
@@ -489,10 +621,18 @@ class TomlReader {
      */
     readUnicodeEscape(letter) {
         const digits = letter === 'u' ? 4 : 8;
-        const hex = this.src.slice(this.position + 2, this.position + 2 + digits);
-        if (!new RegExp(`^[0-9a-fA-F]{${digits}}$`).test(hex)) this.stopWithError(this.position, `\\${letter} needs ${digits} hexadecimal digits`, this.position + 2);
+        const hex = /^[0-9a-fA-F]*/.exec(this.src.slice(this.position + 2, this.position + 2 + digits))[0];
+        if (hex.length < digits) {
+            this.addError(this.position, `\\${letter} needs ${digits} hexadecimal digits`, this.position + 2 + hex.length);
+            this.position += 2 + hex.length;
+            return '';
+        }
         const codePoint = parseInt(hex, 16);
-        if (codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) this.stopWithError(this.position, `\\${letter}${hex} is not a Unicode character`, this.position + 2 + digits);
+        if (codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+            this.addError(this.position, `\\${letter}${hex} is not a Unicode character`, this.position + 2 + digits);
+            this.position += 2 + digits;
+            return '';
+        }
         this.position += 2 + digits;
         return String.fromCodePoint(codePoint);
     }
@@ -511,7 +651,7 @@ class TomlReader {
             const character = src[this.position];
             if (character === '"') { this.position++; return value; }
             if (character === '\\') { value += this.readEscape(); continue; }
-            if (CONTROL_CHARACTER.test(character) && character !== '\t') this.stopWithError(this.position, 'A control character in a string must be written as an escape, e.g. \\n or \\u0001');
+            if (CONTROL_CHARACTER.test(character) && character !== '\t') this.addError(this.position, 'A control character in a string must be written as an escape, e.g. \\n or \\u0001');
             value += character;
             this.position++;
         }
@@ -529,7 +669,7 @@ class TomlReader {
         for (;;) {
             if (this.position >= this.length || src[this.position] === '\n' || (src[this.position] === '\r' && src[this.position + 1] === '\n')) this.stopWithError(start, "This string is never closed - a ' is missing at the end of the line", this.position);
             if (src[this.position] === "'") { this.position++; return src.slice(valueStart, this.position - 1); }
-            if (CONTROL_CHARACTER.test(src[this.position]) && src[this.position] !== '\t') this.stopWithError(this.position, 'A control character is not allowed in a literal string');
+            if (CONTROL_CHARACTER.test(src[this.position]) && src[this.position] !== '\t') this.addError(this.position, 'A control character is not allowed in a literal string');
             this.position++;
         }
     }
@@ -548,12 +688,12 @@ class TomlReader {
         else if (src[this.position] === '\r' && src[this.position + 1] === '\n') this.position += 2;
         let value = '';
         for (;;) {
-            if (this.position >= this.length) this.stopWithError(start, `This string is never closed - ${quote}${quote}${quote} is missing`, this.length);
+            if (this.position >= this.length) this.stopWithError(start, `This string is never closed - ${quote}${quote}${quote} is missing`, start + 3);
             const character = src[this.position];
             if (character === quote && src[this.position + 1] === quote && src[this.position + 2] === quote) return value + this.readClosingQuotes(quote);
             if (character === '\\' && quote === '"') { value += this.readMultiLineEscape(); continue; }
             if (character === '\r' && src[this.position + 1] === '\n') { value += '\n'; this.position += 2; continue; }
-            if (character !== '\n' && character !== '\t' && CONTROL_CHARACTER.test(character)) this.stopWithError(this.position, character === '\r' ? 'A line break needs \\n (a carriage return alone is not allowed)' : 'A control character in a string must be written as an escape');
+            if (character !== '\n' && character !== '\t' && CONTROL_CHARACTER.test(character)) this.addError(this.position, character === '\r' ? 'A line break needs \\n (a carriage return alone is not allowed)' : 'A control character in a string must be written as an escape');
             value += character;
             this.position++;
         }
@@ -789,8 +929,9 @@ class TomlReader {
      * @throws {object} STOP.
      */
     stopAtUnknownValue() {
-        const word = /^[^\s,\]}#=]+/.exec(this.src.slice(this.position, this.position + MAX_QUOTED_LENGTH));
-        if (word && /^[A-Za-z]/.test(word[0])) this.stopWithError(this.position, `"${word[0]}" is no value - text needs quotes ("…"); other values are numbers, true, false, dates, [ ] or { }`, this.position + word[0].length);
+        const rest = this.src.slice(this.position, getLineEnd(this.src, this.position));
+        const word = (this.depth ? /^[^\s,\]}#=]+/ : /^[^#=]*[^\s#=]/).exec(rest);
+        if (word && /^[A-Za-z]/.test(word[0])) this.stopWithError(this.position, `"${word[0].slice(0, MAX_QUOTED_LENGTH)}" is no value - text needs quotes ("…"); other values are numbers, true, false, dates, [ ] or { }`, this.position + word[0].length);
         return this.stopWithError(this.position, `A value is expected here - found ${this.getFoundText(this.position)}`);
     }
 
@@ -815,15 +956,32 @@ class TomlReader {
         this.addNestingLevel();
         this.position++;
         for (;;) {
-            this.moveOverSpacesAndLines();
+            this.moveOverArraySpace(node);
             if (src[this.position] === ']') { this.position++; break; }
-            if (this.position >= this.length) this.stopWithError(node.start, 'This [ is never closed - a ] is missing', node.start + 1);
+            if (this.position >= this.length) this.stopWithError(node.start, 'This [ is never closed - a ] is missing', node.start + 1, this.length);
             if (src[this.position] === ',') this.stopWithError(this.position, 'One comma too many - a value is missing here');
             if (this.readArrayItem(node)) break;
         }
         this.depth--;
         node.end = this.position;
         return node;
+    }
+
+    /**
+     * Moves past spaces, comments and line breaks inside an array; stops at the array's "[" when
+     * a new line starts a key = value, which tells that its "]" is missing (a line starting with
+     * "[" may be an item of the array).
+     * @param {TomlNode} array - the array being read.
+     * @returns {void}
+     */
+    moveOverArraySpace(array) {
+        const before = this.position;
+        this.moveOverSpacesAndLines();
+        if (!this.src.slice(before, this.position).includes('\n')) return;
+        const nextLineStart = this.src.lastIndexOf('\n', this.position - 1) + 1;
+        if (this.src[this.position] !== ']' && isKeyLine(this.src, nextLineStart)) {
+            this.stopWithError(array.start, 'This [ is never closed - a ] is missing', array.start + 1, nextLineStart);
+        }
     }
 
     /**
@@ -837,10 +995,10 @@ class TomlReader {
         entry.node = this.readValue();
         entry.node.entry = entry;
         array.entries.push(entry);
-        this.moveOverSpacesAndLines();
+        this.moveOverArraySpace(array);
         if (src[this.position] === ',') { entry.comma = this.position; this.position++; return false; }
         if (src[this.position] === ']') { this.position++; return true; }
-        if (this.position >= this.length) this.stopWithError(array.start, 'This [ is never closed - a ] is missing', array.start + 1);
+        if (this.position >= this.length) this.stopWithError(array.start, 'This [ is never closed - a ] is missing', array.start + 1, this.length);
         return this.stopWithError(this.position, `A comma is missing between the values of the array - found ${this.getFoundText(this.position)}`);
     }
 
@@ -874,7 +1032,7 @@ class TomlReader {
     readInlineMember(table) {
         const src = this.src;
         this.moveOverSpaces();
-        if (src[this.position] === '\n' || src[this.position] === '\r') this.stopWithError(this.position, 'An inline table { } must stay on one line in TOML 1.0 - use a [table] for more lines');
+        if (src[this.position] === '\n' || src[this.position] === '\r') this.stopWithError(this.position, 'An inline table { } must stay on one line in TOML 1.0 - use a [table] for more lines', this.position + 1, this.getLineAfterBrace(this.position));
         if (src[this.position] === '}') this.stopWithError(this.position, 'A comma after the last entry of an inline table is not allowed');
         const memberStart = this.position;
         const parts = this.readKey();
@@ -890,6 +1048,23 @@ class TomlReader {
         if (src[this.position] === '}') { this.position++; return true; }
         if (src[this.position] === '\n' || src[this.position] === '\r' || this.position >= this.length) this.stopWithError(table.start, 'This { is never closed on its line - a } is missing', table.start + 1);
         return this.stopWithError(this.position, `"," or "}" is expected here - found ${this.getFoundText(this.position)}`);
+    }
+
+    /**
+     * Returns the start of the line after the "}" that ends an inline table spread over lines,
+     * so the reading goes on after it.
+     * @param {number} position - the line break inside the inline table.
+     * @returns {number} the start of the line after the "}", -1 when no "}" follows within
+     *   MAX_INLINE_LINES lines.
+     */
+    getLineAfterBrace(position) {
+        let lineStart = getLineEnd(this.src, position) + 1;
+        for (let lines = 0; lines < MAX_INLINE_LINES && lineStart < this.length; lines++) {
+            const lineEnd = getLineEnd(this.src, lineStart);
+            if (hasClosingBrace(this.src.slice(lineStart, lineEnd))) return lineEnd + 1;
+            lineStart = lineEnd + 1;
+        }
+        return -1;
     }
 
     // --- Tables ---
@@ -911,7 +1086,7 @@ class TomlReader {
         for (let k = 0; k < parts.length - 1; k++) target = this.openDottedTable(target, parts, k, member, line);
         const last = parts[parts.length - 1];
         const existing = findEntry(target, last.key);
-        if (existing) this.stopWithError(last.start, isTableNode(existing.node) && !existing.node.inline && existing.node.entries.length !== undefined && existing.mode !== 'line' ? `"${formatKeyParts(parts)}" is already a table - it cannot get a value too` : `The key "${formatKeyParts(parts).slice(0, MAX_QUOTED_LENGTH)}" is defined twice`, last.end);
+        if (existing) this.stopWithError(last.start, isTableNode(existing.node) && !existing.node.inline && existing.node.entries.length !== undefined && existing.mode !== 'line' ? `"${formatKeyParts(parts)}" is already a table - it cannot get a value too` : `The key "${formatKeyParts(parts).slice(0, MAX_QUOTED_LENGTH)}" is defined twice - the first one is on line ${this.getLineNumber(existing.keyStart ?? existing.start)}`, last.end);
         const entry = createEntry(target, last, value, member ? 'inline' : 'line');
         entry.refs.push([last.start, last.end]);
         if (line) { entry.spans.push(line); entry.lineSpans = [line]; entry.line = line; }
@@ -970,6 +1145,8 @@ class TomlReader {
      */
     readHeader() {
         const src = this.src, headerStart = this.position;
+        this.current = createDetachedTable(headerStart);       // the lines below a header with an error go here
+        this.section = null;
         const aot = src[this.position + 1] === '[';
         this.position += aot ? 2 : 1;
         const parts = this.readKey();
@@ -1065,7 +1242,7 @@ class TomlReader {
         if (entry) {
             const node = entry.node;
             if (!isTableNode(node)) this.stopWithError(part.start, node.type === 'array' && node.aot ? `"${formatKeyParts(parts)}" is an array of tables - write [[${formatKeyParts(parts)}]] for one more table` : `"${formatKeyParts(parts)}" ${NOT_A_TABLE}`, part.end);
-            if (node.explicit || node.frozen) this.stopWithError(part.start, node.dotted ? `The table "${formatKeyParts(parts)}" is already defined by dotted keys - it cannot get a [header] too` : `The table [${formatKeyParts(parts)}] is defined twice`, part.end);
+            if (node.explicit || node.frozen) this.stopWithError(part.start, node.dotted ? `The table "${formatKeyParts(parts)}" is already defined by dotted keys - it cannot get a [header] too` : `The table [${formatKeyParts(parts)}] is defined twice - the first one is on line ${this.getLineNumber(node.headers && node.headers[0] ? node.headers[0].start : entry.start)}`, part.end);
             node.explicit = true;
             node.implicit = false;
             entry.mode = 'section';
