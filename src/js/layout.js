@@ -1,16 +1,15 @@
 /**
  * The layout of the work area: the splitter between code and tree (dragged or moved with the
- * arrow keys, remembered), the side panel (a column on the desktop, closed at the start) and its
- * tabs, the views on narrow screens, and the closing of dialogs (their close buttons and a click
+ * arrow keys, remembered), the tabs of the side panel (its column is side-panel.js), the views on narrow screens, and the closing of dialogs (their close buttons and a click
  * on the backdrop).
  */
 
 import { state, ui, getElement, getElements, getClamped } from './state.js?v=2';
-import { saveToStorage } from './storage.js?v=6';
-import { syncScroll } from './code-view.js?v=6';
-import { renderNode } from './node-panel.js?v=6';
-import { renderConvert } from './convert-panel.js?v=6';
-import { renderSchema } from './schema-panel.js?v=6';
+import { saveToStorage } from './storage.js?v=7';
+import { syncScroll } from './code-view.js?v=7';
+import { renderNode } from './node-panel.js?v=7';
+import { renderConvert } from './convert-panel.js?v=7';
+import { renderSchema } from './schema-panel.js?v=7';
 import { openDialog } from './dialogs.js?v=5';
 
 /** The smallest share of the width the code takes. */
@@ -34,7 +33,7 @@ export function showSplit() {
 }
 
 /**
- * Connects the splitter, the side panel's button and the views on narrow screens.
+ * Connects the splitter and the views on narrow screens.
  * @returns {void}
  */
 export function startLayout() {
@@ -43,18 +42,6 @@ export function startLayout() {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { state.split = getClamped(state.split + (event.key === 'ArrowLeft' ? -SPLIT_STEP : SPLIT_STEP), MIN_SPLIT, MAX_SPLIT); showSplit(); saveToStorage(); }
     });
     getElements('[data-pane]').forEach(button => button.addEventListener('click', () => showPane(button.dataset.pane)));
-    showSidePanel(false);
-    getElement('#btn-panel').addEventListener('click', () => showSidePanel(ui.work.dataset.panel !== 'open'));
-}
-
-/**
- * Opens or closes the side panel's column.
- * @param {boolean} isOpen - true to open it.
- * @returns {void}
- */
-export function showSidePanel(isOpen) {
-    ui.work.dataset.panel = isOpen ? 'open' : 'closed';
-    getElement('#btn-panel').setAttribute('aria-expanded', String(isOpen));
 }
 
 /**

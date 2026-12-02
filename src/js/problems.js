@@ -3,12 +3,12 @@
  * line and column. A click on a problem selects its place in the code and its value in the tree.
  */
 
-import { escapeHtml } from './datatree.js?v=14';
-import { getTreeNodeAtCode } from './tree-views.js?v=2';
+import { escapeHtml } from './datatree.js?v=15';
+import { getTreeNodeAtCode } from './tree-views.js?v=3';
 import { state, areas, ui, NARROW_SCREEN } from './state.js?v=2';
-import { showCodePosition } from './code-view.js?v=6';
+import { showCodePosition } from './code-view.js?v=7';
 import { formatProblemPlace, getMarkClass, getProblemRange } from './problem-marks.js?v=1';
-import { showPane } from './layout.js?v=6';
+import { showPane } from './layout.js?v=7';
 
 /** The most problems the list shows. */
 const MAX_LISTED_PROBLEMS = 80;

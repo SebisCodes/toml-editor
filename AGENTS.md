@@ -35,7 +35,8 @@ docs/         USAGE.md and EMBEDDING.md
 `src/js/app.js` starts the editor and wires its areas together; each area has a module of
 its own, and every file starts with a comment that says what it does. `sync.js` (webhook and
 embedding), `prompt-parts.js` (the parts of the AI prompt), `i18n.js`, `dialogs.js`, `zip.js`,
-`wrap.js`, `post.php` and `src/php/` are the same files in every giit editor. The template
+`wrap.js`, `side-panel.js` (the side panel's column and its remembered state), `post.php` and
+`src/php/` are the same files in every giit editor. The template
 placeholders (`?template=`) use the shared `template-tags.js`, and `template-examples.js`,
 `template-pictures.js`, `template-expansion.js` and `template-controls.js` for the page's
 examples, the filling with its map back to the code, the view switch and the "Placeholders"
@@ -77,3 +78,7 @@ python tests/template_test.py  # template placeholders (?template=), in Node; --
 `window.tomlEditor` is a hook the tests use. After changing a script, raise the `?v=` of
 `app.js` in `src/templates/editor.php` (and of a changed module where the importing file
 carries one) so browsers load the new code.
+
+On GitHub, `.github/workflows/check.yml` runs at every push and pull request: the syntax of
+every JavaScript, PHP and Python file and the tests that run in Node (`tests/template_test.py`, `tests/syntax_test.py`, `tests/toml_test.py`).
+A new test that runs in Node gets a step there.

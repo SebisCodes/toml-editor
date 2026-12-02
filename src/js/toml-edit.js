@@ -11,15 +11,15 @@
  *      to select.
  */
 
-import { getPath, getNodeAtPath, convertValue, getFreeKey, checkTemplateEdit } from './datatree.js?v=14';
-import { isTableNode } from './toml-read.js?v=4';
-import { readTomlTemplate } from './toml-template.js?v=2';
-import { formatTomlKey, formatInlineValue, formatArray, convertToToml, isDateTime, isPlainObject, isTableArray, getHeaderText, getTableLines } from './toml-write.js?v=5';
+import { getPath, getNodeAtPath, convertValue, getFreeKey, checkTemplateEdit } from './datatree.js?v=15';
+import { isTableNode } from './toml-read.js?v=5';
+import { readTomlTemplate } from './toml-template.js?v=3';
+import { formatTomlKey, formatInlineValue, formatArray, convertToToml, isDateTime, isPlainObject, isTableArray, getHeaderText, getTableLines } from './toml-write.js?v=6';
 import {
     getValueText, checkNotNull, getSectionBoundary, getSectionTable, getCodeWithLine, getCodeWithLineIn, getCodeWithSection,
     getCodeWithSections, getCodeWithReplacedSections, getCodeWithoutSpans, getSwappedCode, getCodeWithCopy,
     getCodeWithInlineItem, getCodeWithoutInlineItem,
-} from './toml-places.js?v=5';
+} from './toml-places.js?v=6';
 import { getLineStart, getTrimmedEnd, mergeRanges, mergeLooseRanges, getSpliced } from './toml-text.js?v=2';
 
 /** A number as typed, which a change keeps as it is written when it means the same value. */

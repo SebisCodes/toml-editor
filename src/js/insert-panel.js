@@ -3,11 +3,11 @@
  * the tree, one undo step; a date is today's), and TOML snippets written at the cursor in the code.
  */
 
-import { escapeHtml, getAliasTarget, getIndentUnit } from './datatree.js?v=14';
+import { escapeHtml, getAliasTarget, getIndentUnit } from './datatree.js?v=15';
 import { state, areas, ui, CHOOSE_VALUE, ROOT_IS_VALUE, showToast } from './state.js?v=2';
-import { editData } from './tree-edit.js?v=6';
-import { writeCodeRange } from './code-input.js?v=6';
-import { addHistoryStep } from './history.js?v=6';
+import { editData } from './tree-edit.js?v=7';
+import { writeCodeRange } from './code-input.js?v=7';
+import { addHistoryStep } from './history.js?v=7';
 
 /** The empty value of each type the tab adds; "today" stands for today's date. */
 const ADD_VALUES = { string: '', number: 0, boolean: true, datetime: 'today', object: {}, array: [] };

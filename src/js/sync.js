@@ -81,14 +81,19 @@
  * The page may answer a key-request with { type: "<P>:ai", decline: true, message }: the wait
  * ends at once and the user sees "<host>: <message>" after copying the prompt.
  *
- * Files from the page: in an editor with files that takes them (ed.addAssets), the page may send
- *   { type: "<P>:assets", add: { "<name>": "data:<type>;base64,..." } }
- * to add files to the host document or replace files of the same name. The text stays as it is,
- * and the page holds the files already: they join what the page has, so "change", assetsChanged
- * and the automatic save stay with the user's edits. Checked as a whole like pictures from an
- * AI, with an extension that fits the type, at most 40 MB per message, waiting and per document.
- * They wait for the page's load before them and are stored in the order the messages came; a load
- * after them waits for them. The page gets { type: "<P>:assets", id, added } or { id, error } back.
+ * Files from the page: in an editor with files that takes them (ed.mergeAssets), the page may send
+ *   { type: "<P>:assets", add: { "<name>": "data:<type>;base64,..." }, remove: ["<name>"] }
+ * (add, remove or both) to add files to the host document, replace files of the same name and
+ * remove files by name. The text stays as it is, and the page knows the files already: what it
+ * sends joins what the page has, so "change", assetsChanged, assetsRemoved and the automatic save
+ * stay with the user's edits. Checked as a whole: the files like pictures from an AI, with an
+ * extension that fits the type, at most 40 MB per message, waiting and per document; the names to
+ * remove are plain names the host document has, none of them in "add". They wait for the page's
+ * load before them and are stored in the order the messages came; a load after them waits for
+ * them. The page gets { type: "<P>:assets", id, added, removed } (the fields of the parts it sent)
+ * or { id, error } back. The files of a page's "load" are checked by the editor's own file types
+ * (ed.fileTypes): a file name (folders allowed), a data address whose data can be read, at most
+ * 100 files and 160 MB; a load with a file outside these rules stays closed and the user is told.
  *
  * Template placeholders: in an editor that offers them (ed.parseTemplate and ed.onTemplate), the
  * page may send { type: "<P>:template", placeholders, assets } or the same object as the field
@@ -169,8 +174,11 @@ import { ANSWER_NONE } from './prompt-parts.js?v=1';
  *   (the message or the `template` field of a load) and returns them in the editor's form.
  * @property {function((TemplateExamples|null)): void} [onTemplate] - the template placeholders to show changed:
  *   the host document's, or null.
- * @property {function(string, Object<string, string>): Promise<boolean>} [addAssets] - adds files to a document
- *   of the page by its id, its text as it is; resolves with false when that document is gone.
+ * @property {Object<string, string>} [fileTypes] - the media types of the files a document keeps, by extension;
+ *   the files of a page's load are checked against it.
+ * @property {function(string, Object<string, string>, string[]): Promise<boolean>} [mergeAssets] - adds files to a
+ *   document of the page by its id and removes files by name, its text as it is; resolves with false when that
+ *   document is gone.
  */
 
 /**
@@ -230,6 +238,7 @@ import { ANSWER_NONE } from './prompt-parts.js?v=1';
  * @property {string} event - "save" or "change".
  * @property {boolean} quiet - true to leave out the success message.
  * @property {boolean} isHostDocument - true when the body is the page's host document.
+ * @property {string} sentKey - the host document (text and pictures in short) as the request carries it; "" for another document.
  */
 
 /**
@@ -290,6 +299,14 @@ import { ANSWER_NONE } from './prompt-parts.js?v=1';
  * @typedef {object} Snapshot
  * @property {string} content - the document's code.
  * @property {Object<string, string>} assets - picture fingerprints by name, sorted by name.
+ */
+
+/**
+ * What an "assets" message of the page asks for, read from its fields.
+ * @typedef {object} AssetChange
+ * @property {(Object<string, string>|null)} added - the files to add by name, as data URIs; null without `add`.
+ * @property {(string[]|null)} removed - the names of the files to remove; null without `remove`.
+ * @property {string} error - why the whole message is refused; "" when it is taken.
  */
 
 /**
@@ -364,11 +381,33 @@ const AI_PICTURES_NAMED = 5;
 const PAGE_FILE_EXTENSIONS = { 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'image/gif': ['gif'], 'image/webp': ['webp'], 'application/pdf': ['pdf'] };
 /** The answers to a refused "assets" message: fixed texts. */
 const ASSETS_INVALID = 'Only PNG, JPEG, GIF, WebP or PDF as base64 data URIs under a plain name with a fitting extension, 1 to 20 files';
+const ASSETS_INVALID_REMOVE = 'remove takes a list of 1 to 20 different plain file names, none of them also in add';
+const ASSETS_NOTHING = 'The message needs add or remove';
+const ASSETS_NOT_IN_DOCUMENT = 'A file to remove is not in the document';
 const ASSETS_TOO_LARGE = 'The files are larger than 40 MB';
 const ASSETS_QUEUE_FULL = 'More than 40 MB of files wait to be added';
 const ASSETS_DOCUMENT_TOO_LARGE = 'With these files the document would be larger than 40 MB';
 const ASSETS_NO_DOCUMENT = 'No document from the page';
 const ASSETS_NOT_LOADED = 'The document the files are for is not the document from the page';
+/** The user's message when the files of a page's load break the rules: the load stays closed. */
+const LOAD_FILES_REFUSED = 'The document from the page was not opened: each of its files must be a data address of a type this editor keeps, under a file name, at most 100 files and 160 MB';
+/** What every "assets" message counts for the messages waiting, besides its files and names. */
+const ASSETS_MESSAGE_COST = 1000;
+/** The most files of a page's load and the most characters of their names and data addresses. */
+const LOAD_FILE_LIMIT = 100;
+const MAX_LOAD_FILES_CHARACTERS = 160e6;
+/** A file name of a page's load: folders allowed ("img/logo.png"), each part a name of its own. */
+const LOAD_FILE_NAME_LIMIT = 255;
+const UNSAFE_NAME_CHARACTERS = /[\u0000-\u001f\u007f\\]/;
+const FOLDER_SEPARATOR = '/';
+const RELATIVE_PARTS = new Set(['', '.', '..']);
+/** A data address: its media type, its parameters, then the data after the comma. */
+const DATA_ADDRESS = /^data:([^;,]*)((?:;[^;,]*)*),/;
+const MEDIA_TYPE = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/;
+const BASE64_PARAMETER = /;base64$/i;
+const BASE64_TEXT = /^[A-Za-z0-9+\/]*={0,2}$/;
+/** A percent sign that starts no escape of two hex digits: data text that cannot be read. */
+const BROKEN_PERCENT_ESCAPE = /%(?![0-9A-Fa-f]{2})/;
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b-\u001f]/g;
 const FILE_EXTENSION = /\.[^.]+$/;
 
@@ -1309,7 +1348,8 @@ async function sendHook(sync, event, quiet) {
     const isHostDocument = isHostOpen(sync);
     if (isHostDocument) updateHostFromEditor(sync);
     const body = { ...createPayload(sync, event, hook.assets !== false), ...(isHostDocument ? getAssetDiff(sync, sync.host) : {}) };
-    return sendHookJob(sync, { hook, body, signature: getHookSignature(hook, body), event, quiet, isHostDocument });
+    const sentKey = isHostDocument ? getSnapshotKey(createSnapshot(sync.host)) : '';
+    return sendHookJob(sync, { hook, body, signature: getHookSignature(hook, body), event, quiet, isHostDocument, sentKey });
 }
 
 /**
@@ -1411,7 +1451,8 @@ async function sendHookRequest(sync, job, signal) {
 }
 
 /**
- * Notes a request the server took: the host document counts as saved at the page when it is unchanged.
+ * Notes a request the server took: the host document counts as saved at the page when its text and
+ * pictures are still the ones the request carried.
  * @param {SyncSession} sync - the session.
  * @param {HookJob} job - the request.
  * @returns {void}
@@ -1421,7 +1462,7 @@ function showHookSuccess(sync, job) {
     sync.lastSentSignature = job.signature;
     if (job.isHostDocument && sync.host && sync.host.id === job.body.id) {
         updateHostFromEditor(sync);
-        if (sync.host.content === job.body.content) setBase(sync, sync.host);
+        if (getSnapshotKey(createSnapshot(sync.host)) === job.sentKey) setBase(sync, sync.host);
     }
     sync.status = `Saved on ${host} at ${new Date().toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' })}`;
     if (!job.quiet) sync.ed.toast(`Saved on ${host}`);
@@ -1528,12 +1569,12 @@ function isKnownMessageType(sync, type) {
 }
 
 /**
- * Tells whether the editor takes files the page adds to its document.
+ * Tells whether the editor takes files the page adds to its document or removes from it.
  * @param {SyncSession} sync - the session.
  * @returns {boolean} true in an editor with files that stores them for the page.
  */
 function hasAssetSupport(sync) {
-    return sync.hasFiles && typeof sync.ed.addAssets === 'function';
+    return sync.hasFiles && typeof sync.ed.mergeAssets === 'function';
 }
 
 /**
@@ -1586,10 +1627,11 @@ function sendHostDocument(sync) {
  */
 function importPageDocument(sync, message) {
     if (typeof message.content !== 'string' || message.content.length > MAX_LOAD_CHARACTERS) return;
-    const generation = ++sync.loadGeneration;
-    const name = getPlainShortText(String(message.name || DEFAULT_NAME), NAME_LIMIT) || DEFAULT_NAME;
     const fromAi = message.from === 'ai', label = sync.remote?.label || DEFAULT_PAGE_LABEL;
     const pictures = getLoadPictures(sync, message, fromAi);
+    if (!pictures) { sync.ed.toast(LOAD_FILES_REFUSED); return; }
+    const generation = ++sync.loadGeneration;
+    const name = getPlainShortText(String(message.name || DEFAULT_NAME), NAME_LIMIT) || DEFAULT_NAME;
     if ('ai' in message) setRemote(sync, message.ai && typeof message.ai === 'object' ? message.ai : null);
     setPageContext(sync, message);
     // A new document from the AI: a separate file in the user's browser; the host document stays as it is.
@@ -1601,15 +1643,16 @@ function importPageDocument(sync, message) {
 }
 
 /**
- * Returns the pictures of a load: the page's as sent, the AI's only as far as they are allowed
- * (and tells the user which were refused).
+ * Returns the pictures of a load: the page's when all of them pass the check of the files of an
+ * "assets" message, the AI's only as far as they are allowed (and tells the user which were refused).
  * @param {SyncSession} sync - the session.
  * @param {object} message - the load message.
  * @param {boolean} fromAi - true for an AI's result.
- * @returns {Object<string, string>} the pictures by name.
+ * @returns {Object<string, string>|null} the pictures by name; null when the page's files refuse the load.
  */
 function getLoadPictures(sync, message, fromAi) {
-    if (!(sync.hasFiles && fromAi && 'assets' in message)) return sync.hasFiles && message.assets && typeof message.assets === 'object' ? message.assets : {};
+    if (!sync.hasFiles || !('assets' in message)) return {};
+    if (!fromAi) return selectLoadAssets(message.assets, sync.ed.fileTypes || {});
     const { accepted, refused } = selectAiPictures(message.assets);
     if (refused.length) showRefusedAiPictures(sync, refused);
     return accepted;
@@ -1730,28 +1773,43 @@ function applyHostLoad(sync, load) {
     sendToPage(sync, { type: 'loaded', id: host.id, name: host.name });
 }
 
-/* ---------- Files the page adds ---------- */
+/* ---------- Files the page adds and removes ---------- */
 
 /**
- * Takes the files of a "<P>:assets" message: measured and checked at once, then stored with the
- * host document after the page's load before the message and after the files of earlier messages.
- * A refused message gets its answer at once.
+ * Takes a "<P>:assets" message: measured and checked at once, then its files stored with and
+ * removed from the host document after the page's load before the message and after earlier
+ * messages. A refused message gets its answer at once.
  * @param {SyncSession} sync - the session.
- * @param {object} message - the assets message with `add`.
+ * @param {object} message - the assets message with `add`, `remove` or both.
  * @returns {void}
  */
 function receivePageAssets(sync, message) {
-    const size = getPageAssetsSize(message.add);
-    const refusal = size > MAX_REQUEST_BYTES ? ASSETS_TOO_LARGE : sync.assetsWaiting + size > MAX_REQUEST_BYTES ? ASSETS_QUEUE_FULL : '';
-    const files = refusal ? null : selectPageAssets(message.add);
-    if (!files) { sendAssetsAnswer(sync, sync.host ? sync.host.id : null, { error: refusal || ASSETS_INVALID }); return; }
+    const filesSize = getPageAssetsSize(message.add), size = getAssetsMessageSize(message, filesSize);
+    const refusal = filesSize > MAX_REQUEST_BYTES ? ASSETS_TOO_LARGE : sync.assetsWaiting + size > MAX_REQUEST_BYTES ? ASSETS_QUEUE_FULL : '';
+    const change = refusal ? null : parseAssetChange(message);
+    if (!change || change.error) { sendAssetsAnswer(sync, sync.host ? sync.host.id : null, { error: refusal || change.error }); return; }
     const number = sync.hostLoadCount, hostLoad = sync.hostLoad;
     sync.assetsWaiting += size;
     sync.assetsQueue = sync.assetsQueue
         .then(() => hostLoad)
-        .then(() => addHostAssets(sync, files, number))
+        .then(() => mergeHostAssets(sync, change, number))
         .catch(() => sendAssetsAnswer(sync, sync.host ? sync.host.id : null, { error: ASSETS_NOT_LOADED }))
         .finally(() => { sync.assetsWaiting -= size; });
+}
+
+/**
+ * Returns how many characters an "assets" message counts for the messages waiting: a fixed share
+ * for the message, its files and the names to remove; cheap, so it comes before the checks.
+ * @param {object} message - the assets message.
+ * @param {number} filesSize - the characters of its files (getPageAssetsSize).
+ * @returns {number} the characters.
+ */
+function getAssetsMessageSize(message, filesSize) {
+    const remove = message.remove;
+    if (!Array.isArray(remove) || remove.length > AI_PICTURE_LIMIT) return ASSETS_MESSAGE_COST + filesSize;
+    let namesSize = 0;
+    for (let index = 0; index < remove.length; index++) namesSize += typeof remove[index] === 'string' ? remove[index].length : 0;
+    return ASSETS_MESSAGE_COST + filesSize + namesSize;
 }
 
 /**
@@ -1766,6 +1824,82 @@ function getPageAssetsSize(add) {
 }
 
 /**
+ * Reads what an "assets" message asks for and checks it as a whole: `add`, `remove` or both, each
+ * by its rules, and no name in both.
+ * @param {object} message - the assets message.
+ * @returns {AssetChange} the files to add, the names to remove and the reason for a refusal.
+ */
+function parseAssetChange(message) {
+    const added = 'add' in message ? selectPageAssets(message.add) : null;
+    const removed = 'remove' in message ? selectRemovedNames(message.remove) : null;
+    let error = '';
+    if (!('add' in message) && !('remove' in message)) error = ASSETS_NOTHING;
+    else if ('add' in message && !added) error = ASSETS_INVALID;
+    else if ('remove' in message && (!removed || removed.some(name => Object.hasOwn(added || {}, name)))) error = ASSETS_INVALID_REMOVE;
+    return { added, removed, error };
+}
+
+/**
+ * Returns the files of a page's load when every one of them may be taken: at most LOAD_FILE_LIMIT
+ * files and MAX_LOAD_FILES_CHARACTERS, each a data address under a file name of a type the editor
+ * keeps (isLoadAsset). An empty list and a value other than an object stand for no files.
+ * @param {*} assets - the `assets` field of the load.
+ * @param {Object<string, string>} fileTypes - the media types of the files the editor keeps, by extension.
+ * @returns {Object<string, string>|null} the files by name, or null when the load is refused.
+ */
+function selectLoadAssets(assets, fileTypes) {
+    if (!assets || typeof assets !== 'object' || (Array.isArray(assets) && !assets.length)) return {};
+    if (Array.isArray(assets) || Object.getPrototypeOf(assets) !== Object.prototype) return null;
+    const entries = Object.entries(assets);
+    if (entries.length > LOAD_FILE_LIMIT || getPageAssetsSize(assets) > MAX_LOAD_FILES_CHARACTERS) return null;
+    return entries.every(([name, value]) => isLoadAsset(name, value, fileTypes)) ? Object.fromEntries(entries) : null;
+}
+
+/**
+ * Tells whether one file of a page's load may be taken: a file name, a data address whose data can
+ * be read (base64 that decodes, or text with valid percent escapes) and a type the editor keeps.
+ * The declared media type and the extension may differ; the editor reads the file by its name.
+ * @param {string} name - the file's name.
+ * @param {*} value - its content, a data address.
+ * @param {Object<string, string>} fileTypes - the media types of the files the editor keeps, by extension.
+ * @returns {boolean} true when the file may be taken.
+ */
+function isLoadAsset(name, value, fileTypes) {
+    if (!isLoadFileName(name) || typeof value !== 'string') return false;
+    const address = DATA_ADDRESS.exec(value);
+    if (!address || (address[1] && !MEDIA_TYPE.test(address[1]))) return false;
+    if (!hasKeptFileType(name, address[1].toLowerCase(), fileTypes)) return false;
+    const data = value.slice(address[0].length);
+    return BASE64_PARAMETER.test(address[2]) ? BASE64_TEXT.test(data) && isDecodableBase64(data) : !BROKEN_PERCENT_ESCAPE.test(data);
+}
+
+/**
+ * Tells whether a name of a page's load is a file name: 1 to LOAD_FILE_NAME_LIMIT characters
+ * without control characters or backslashes, folders of their own names ("img/logo.png") below the
+ * document.
+ * @param {string} name - the name.
+ * @returns {boolean} true for a file name.
+ */
+function isLoadFileName(name) {
+    if (!name || name.length > LOAD_FILE_NAME_LIMIT || UNSAFE_NAME_CHARACTERS.test(name)) return false;
+    return name.split(FOLDER_SEPARATOR).every(part => !RELATIVE_PARTS.has(part));
+}
+
+/**
+ * Tells whether a file has a type the editor keeps: by the extension of its name, or by its
+ * declared media type when the name has no extension.
+ * @param {string} name - the file's name.
+ * @param {string} mediaType - the media type the data address declares, lower case ("" without one).
+ * @param {Object<string, string>} fileTypes - the media types of the files the editor keeps, by extension.
+ * @returns {boolean} true for a type the editor keeps.
+ */
+function hasKeptFileType(name, mediaType, fileTypes) {
+    const fileName = name.slice(name.lastIndexOf(FOLDER_SEPARATOR) + 1), dot = fileName.lastIndexOf('.');
+    if (dot > 0) return Object.hasOwn(fileTypes, fileName.slice(dot + 1).toLowerCase());
+    return Object.values(fileTypes).includes(mediaType);
+}
+
+/**
  * Returns the files of an "assets" message when every one of them may be taken: 1 to
  * AI_PICTURE_LIMIT files, each a picture or PDF as the AI may send it, with an extension that fits
  * its type and base64 that decodes.
@@ -1777,6 +1911,19 @@ function selectPageAssets(add) {
     const entries = Object.entries(add);
     if (!entries.length || entries.length > AI_PICTURE_LIMIT) return null;
     return entries.every(([name, dataUri]) => isPageAsset(name, dataUri)) ? Object.fromEntries(entries) : null;
+}
+
+/**
+ * Returns the names of the `remove` field when the list may be taken: 1 to AI_PICTURE_LIMIT
+ * different plain names, any extension.
+ * @param {*} remove - the `remove` field of the message.
+ * @returns {string[]|null} the names, or null when the field is refused.
+ */
+function selectRemovedNames(remove) {
+    if (!Array.isArray(remove) || !remove.length || remove.length > AI_PICTURE_LIMIT) return null;
+    const names = Array.from(remove);
+    if (!names.every(name => typeof name === 'string' && AI_PICTURE_NAME.test(name))) return null;
+    return new Set(names).size === names.length ? names : null;
 }
 
 /**
@@ -1804,22 +1951,47 @@ function isDecodableBase64(text) {
 }
 
 /**
- * Stores files from the page with the host document of the page's load before the message, when
- * that document is still the host document and stays within the size, and answers the page.
+ * Stores and removes the files of a page's message with the host document of the page's load
+ * before the message, when that document is still the host document, has every file to remove and
+ * stays within the size, and answers the page.
  * @param {SyncSession} sync - the session.
- * @param {Object<string, string>} files - the checked files by name.
+ * @param {AssetChange} change - the checked change.
  * @param {number} number - the number of the page's last load of a host document when the message came.
- * @returns {Promise<void>} resolves when the files are stored or refused and the page has its answer.
+ * @returns {Promise<void>} resolves when the change is stored or refused and the page has its answer.
  */
-async function addHostAssets(sync, files, number) {
+async function mergeHostAssets(sync, change, number) {
     if (!sync.host || sync.hostNumber !== number) { sendAssetsAnswer(sync, sync.host ? sync.host.id : null, { error: sync.host ? ASSETS_NOT_LOADED : ASSETS_NO_DOCUMENT }); return; }
     updateHostFromEditor(sync);
-    const host = sync.host;
-    if (getDocumentBytes(sync, { ...host, assets: { ...host.assets, ...files } }) > MAX_REQUEST_BYTES) { sendAssetsAnswer(sync, host.id, { error: ASSETS_DOCUMENT_TOO_LARGE }); return; }
-    const stored = await sync.ed.addAssets(host.id, files);
+    const host = sync.host, added = change.added || {}, removed = change.removed || [];
+    if (removed.some(name => !Object.hasOwn(host.assets, name))) { sendAssetsAnswer(sync, host.id, { error: ASSETS_NOT_IN_DOCUMENT }); return; }
+    if (getDocumentBytes(sync, { ...host, assets: buildMergedAssets(host.assets, added, removed) }) > MAX_REQUEST_BYTES) { sendAssetsAnswer(sync, host.id, { error: ASSETS_DOCUMENT_TOO_LARGE }); return; }
+    const stored = await sync.ed.mergeAssets(host.id, added, removed);
     if (!stored || !sync.host || sync.host.id !== host.id) { sendAssetsAnswer(sync, host.id, { error: ASSETS_NOT_LOADED }); return; }
-    setAssetsKnownToPage(sync, files);
-    sendAssetsAnswer(sync, host.id, { added: Object.keys(files) });
+    setAssetsKnownToPage(sync, added, removed);
+    sendAssetsAnswer(sync, host.id, buildAssetsAnswer(change));
+}
+
+/**
+ * Returns a set of files by name with files added (or replaced under their name) and names removed.
+ * @param {Object<string, string>} files - the files by name.
+ * @param {Object<string, string>} added - the files to add by name.
+ * @param {string[]} removed - the names to remove.
+ * @returns {Object<string, string>} the merged set, a new object.
+ */
+function buildMergedAssets(files, added, removed) {
+    const merged = { ...files, ...added };
+    for (const name of removed) delete merged[name];
+    return merged;
+}
+
+/**
+ * Returns the fields of the answer to a message that was taken: `added` for a message with `add`,
+ * `removed` for one with `remove`.
+ * @param {AssetChange} change - the change taken.
+ * @returns {{added?: string[], removed?: string[]}} the names.
+ */
+function buildAssetsAnswer(change) {
+    return { ...(change.added ? { added: Object.keys(change.added) } : {}), ...(change.removed ? { removed: change.removed } : {}) };
 }
 
 /**
@@ -1833,17 +2005,18 @@ function getDocumentBytes(sync, editorDocument) {
 }
 
 /**
- * Notes files the page added as part of the host document, of what the page has and of what it
- * last heard; the text and the other files of each stay as they were.
+ * Notes the files the page added and removed in the host document, in what the page has and in
+ * what it last heard; the text and the other files of each stay as they were.
  * @param {SyncSession} sync - the session.
- * @param {Object<string, string>} files - the files added.
+ * @param {Object<string, string>} added - the files added by name.
+ * @param {string[]} removed - the names removed.
  * @returns {void}
  */
-function setAssetsKnownToPage(sync, files) {
+function setAssetsKnownToPage(sync, added, removed) {
     if (isHostOpen(sync)) updateHostFromEditor(sync);
-    else sync.host = { ...sync.host, assets: { ...sync.host.assets, ...files } };
-    if (sync.base) sync.base = addAssetsToSnapshot(sync.base, files);
-    if (sync.reported) sync.reported = getSnapshotKey(addAssetsToSnapshot(parseSnapshotKey(sync.reported), files));
+    else sync.host = { ...sync.host, assets: buildMergedAssets(sync.host.assets, added, removed) };
+    if (sync.base) sync.base = mergeAssetsIntoSnapshot(sync.base, added, removed);
+    if (sync.reported) sync.reported = getSnapshotKey(mergeAssetsIntoSnapshot(parseSnapshotKey(sync.reported), added, removed));
 }
 
 /**
@@ -1858,14 +2031,15 @@ function parseSnapshotKey(key) {
 }
 
 /**
- * Returns a snapshot with the fingerprints of more files, sorted by name.
+ * Returns a snapshot with the fingerprints of files added and the names removed, sorted by name.
  * @param {Snapshot} snapshot - the snapshot.
- * @param {Object<string, string>} files - the files to add by name, as data URIs.
+ * @param {Object<string, string>} added - the files to add by name, as data URIs.
+ * @param {string[]} removed - the names to remove.
  * @returns {Snapshot} the merged snapshot.
  */
-function addAssetsToSnapshot(snapshot, files) {
-    const added = createSnapshot({ content: snapshot.content, assets: files }).assets;
-    const merged = Object.entries({ ...snapshot.assets, ...added }).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+function mergeAssetsIntoSnapshot(snapshot, added, removed) {
+    const fingerprints = createSnapshot({ content: snapshot.content, assets: added }).assets;
+    const merged = Object.entries(buildMergedAssets(snapshot.assets, fingerprints, removed)).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     return { content: snapshot.content, assets: Object.fromEntries(merged) };
 }
 
@@ -1873,7 +2047,7 @@ function addAssetsToSnapshot(snapshot, files) {
  * Sends the answer to an "assets" message.
  * @param {SyncSession} sync - the session.
  * @param {string|null} id - the host document's id, null before the first load.
- * @param {{added?: string[], error?: string}} fields - the names added, or the reason for the refusal.
+ * @param {{added?: string[], removed?: string[], error?: string}} fields - the names added and removed, or the reason for the refusal.
  * @returns {void}
  */
 function sendAssetsAnswer(sync, id, fields) {

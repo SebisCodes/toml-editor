@@ -5,8 +5,8 @@
  * "value".
  */
 
-import { getPlainValue } from './datatree.js?v=14';
-import { parseToml, readDateTime } from './toml-read.js?v=4';
+import { getPlainValue } from './datatree.js?v=15';
+import { parseToml, readDateTime } from './toml-read.js?v=5';
 
 /** A key that needs no quotes. */
 const BARE_KEY = /^[A-Za-z0-9_-]+$/;

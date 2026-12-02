@@ -13,7 +13,7 @@
 
 import { getYamlLibrary, getAddedFormat, isContainer, getAliasTarget, setOwnProperty } from './datatree-core.js?v=3';
 import { STRICT_NUMBER } from './datatree-json.js?v=5';
-import { getColonEnd } from './datatree-yaml.js?v=5';
+import { getColonEnd } from './datatree-yaml.js?v=6';
 import { getPlainValue, getPath } from './datatree-values.js?v=4';
 import { checkTemplateEdit } from './datatree-template.js?v=1';
 import {

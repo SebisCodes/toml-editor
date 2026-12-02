@@ -13,7 +13,7 @@
  */
 
 import { LOSS, createTextPart, getTrimmedParts, formatIndentedLines, getLinkUrl } from './convert-model.js?v=2';
-import { getTypstMath } from './convert-math.js?v=3';
+import { getTypstMath } from './convert-math.js?v=4';
 
 /** A line that starts a block of its own and so ends a paragraph. */
 const BLOCK_START = /^(=+\s|```|\s*[-+]\s|\$\s|#(pagebreak|table|quote|line|set|show|let|import)\b)/;

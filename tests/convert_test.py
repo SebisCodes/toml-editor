@@ -55,8 +55,8 @@ with sync_playwright() as pw:
     page.goto(EDITOR + '?lang=en', wait_until='networkidle')
     page.wait_for_timeout(800)
     run = lambda js, arg=None: page.evaluate('''async ([js, arg]) => {
-        const D = await import('/js/datatree.js?v=12'), C = await import('/js/convert.js?v=13');
-        const T = await import('/js/toml.js?v=6').catch(() => null);
+        const D = await import('/js/datatree.js?v=15'), C = await import('/js/convert.js?v=16');
+        const T = await import('/js/toml.js?v=9').catch(() => null);
         await D.importYamlLibrary();
         return (new Function('D', 'C', 'T', 'arg', 'return (async () => {' + js + '})()'))(D, C, T, arg);
     }''', [js, arg])

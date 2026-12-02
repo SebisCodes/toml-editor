@@ -191,7 +191,7 @@ function findErrorCause(src, docStart, error, pos, end) {
  * @returns {{pos: number, end: number, msg: string}|null} the bracket and its message.
  */
 function findOpenBracket(src, docStart, pos, bracket) {
-    const open = scanFlowText(src, docStart, pos).brackets;
+    const open = readFlowText(src, docStart, pos).brackets;
     for (let k = open.length - 1; k >= 0; k--) {
         if (src[open[k]] === bracket) return { pos: open[k], end: open[k] + 1, msg: `This ${bracket} is never closed - a ${CLOSERS[bracket]} is missing` };
     }
@@ -206,7 +206,7 @@ function findOpenBracket(src, docStart, pos, bracket) {
  * @returns {{pos: number, end: number, msg: string}|null} the quote and its message.
  */
 function findOpenQuote(src, docStart, pos) {
-    const quote = scanFlowText(src, docStart, Math.max(pos, docStart)).quote;
+    const quote = readFlowText(src, docStart, Math.max(pos, docStart)).quote;
     if (quote < 0) return null;
     const lineEnd = src.indexOf('\n', quote);
     return { pos: quote, end: lineEnd < 0 ? src.length : lineEnd, msg: `This string is never closed - a ${src[quote]} is missing` };
@@ -222,7 +222,7 @@ function findOpenQuote(src, docStart, pos) {
  * @returns {{brackets: number[], quote: number}} the offsets of the open brackets, and of the
  *   open quote (-1 when no string is open).
  */
-function scanFlowText(src, from, to) {
+function readFlowText(src, from, to) {
     const brackets = [];
     let index = from;
     while (index < to) {

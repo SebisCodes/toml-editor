@@ -11,7 +11,7 @@
  */
 
 import { getYamlLibrary, createNode } from './datatree-core.js?v=3';
-import { getYamlDocumentProblems, getYamlText, YAML_MESSAGES } from './datatree-yaml-problems.js?v=1';
+import { getYamlDocumentProblems, getYamlText, YAML_MESSAGES } from './datatree-yaml-problems.js?v=2';
 
 /** The deepest nesting of one document whose nodes are built. */
 const MAX_YAML_DEPTH = 400;

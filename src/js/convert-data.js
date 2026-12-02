@@ -59,7 +59,7 @@ async function parseData(from, code, lost) {
         }
         case 'toml': {
             if (/^\s*#/m.test(code)) lost.add(LOSS.comments);
-            const TOML = await import('./toml.js?v=8');
+            const TOML = await import('./toml.js?v=9');
             return TOML.convertFromToml(code);
         }
         case 'shls': { const SHLS = await importShls(); return SHLS.convertToJs(SHLS.parseShls(code)); }

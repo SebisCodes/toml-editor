@@ -13,7 +13,7 @@
  */
 
 import { createTextPart, formatIndentedLines, addNote, getNotes, getLinkUrl } from './convert-model.js?v=2';
-import { getTexMath } from './convert-math.js?v=3';
+import { getTexMath } from './convert-math.js?v=4';
 
 /** A footnote definition on its own line, with its indented continuation lines. */
 const NOTE_DEFINITION = /^\[\^([^\]\s]+)\]:[ \t]*(.*(?:\n[ \t]+\S.*)*)\n?/gm;

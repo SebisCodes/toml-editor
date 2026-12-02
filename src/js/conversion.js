@@ -5,11 +5,11 @@
  * stays as written: Format, Tidy and the conversions wait for the filled data.
  */
 
-import { parse, importYamlLibrary, getModelValue, hasTemplateTags, TEMPLATE_FORMAT_MESSAGE } from './datatree.js?v=14';
-import { formatToml } from './toml.js?v=8';
-import { convertToJson, convertToYaml, convertToCsv, convertToXml, convertToJsonl, getTreeText } from './convert.js?v=15';
+import { parse, importYamlLibrary, getModelValue, hasTemplateTags, TEMPLATE_FORMAT_MESSAGE } from './datatree.js?v=15';
+import { formatToml } from './toml.js?v=9';
+import { convertToJson, convertToYaml, convertToCsv, convertToXml, convertToJsonl, getTreeText } from './convert.js?v=16';
 import { state, areas, EDITOR, FIX_SYNTAX_ERROR, NO_DATA, hasData, showToast, translate } from './state.js?v=2';
-import { setCode } from './history.js?v=6';
+import { setCode } from './history.js?v=7';
 
 /** The indentation YAML gets when none is chosen. */
 const YAML_INDENT = 2;

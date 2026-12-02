@@ -1,0 +1,64 @@
+# Runs at every push and pull request the checks that need only Node, Python and PHP:
+# the syntax of every JavaScript, PHP and Python file and the tests in tests/ that run in Node.
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check the syntax of every JavaScript file
+        run: |
+          status=0
+          error_file="$(mktemp)"
+          while IFS= read -r -d '' file; do
+            if ! node --input-type=module --check < "$file" 2> "$error_file" \
+                && ! node --input-type=commonjs --check < "$file" 2> /dev/null; then
+              echo "::error file=$file::syntax error"
+              cat "$error_file"
+              status=1
+            fi
+          done < <(git ls-files -z '*.js' '*.mjs')
+          exit "$status"
+      - name: Check the syntax of every PHP file
+        run: |
+          status=0
+          while IFS= read -r -d '' file; do
+            php -l "$file" > /dev/null || status=1
+          done < <(git ls-files -z '*.php')
+          exit "$status"
+      - name: Check the syntax of every Python file
+        run: git ls-files -z '*.py' | xargs -0 -r python -c 'import sys; [compile(open(name, "rb").read(), name, "exec") for name in sys.argv[1:]]'
+      - name: Run tests/template_test.py
+        run: python tests/template_test.py
+      - name: Run tests/syntax_test.py
+        run: python tests/syntax_test.py
+      - name: Run tests/toml_test.py
+        run: python tests/toml_test.py

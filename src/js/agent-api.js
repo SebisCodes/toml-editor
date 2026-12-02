@@ -4,18 +4,18 @@
  * Every change goes through setCode() or a change of the data, so each one is an undo step.
  */
 
-import { formatPath, parsePath, getNodeAtPath, getPlainValue, getAliasTarget } from './datatree.js?v=14';
+import { formatPath, parsePath, getNodeAtPath, getPlainValue, getAliasTarget } from './datatree.js?v=15';
 import { BLANK } from './samples.js?v=4';
 import { store } from './files.js?v=8';
 import { state, areas, ui, AI_DOCUMENT } from './state.js?v=2';
 import { getLineIndex, getColumnIndex, getLinePosition } from './text-position.js?v=2';
-import { getSchemaInfo } from './model.js?v=6';
-import { setCode } from './history.js?v=6';
-import { showCodePosition } from './code-view.js?v=6';
-import { editData } from './tree-edit.js?v=6';
-import { selectNodeAtCursor } from './tree-view.js?v=6';
-import { openDocument } from './documents.js?v=6';
-import { getTemplatePath } from './tree-views.js?v=2';
+import { getSchemaInfo } from './model.js?v=7';
+import { setCode } from './history.js?v=7';
+import { showCodePosition } from './code-view.js?v=7';
+import { editData } from './tree-edit.js?v=7';
+import { selectNodeAtCursor } from './tree-view.js?v=7';
+import { openDocument } from './documents.js?v=7';
+import { getTemplatePath } from './tree-views.js?v=3';
 
 /**
  * A problem with its line and column, for the prompt and the tools.

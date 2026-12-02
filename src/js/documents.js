@@ -11,13 +11,13 @@ import { createFilesDialog } from './files-dialog.js?v=2';
 import {
     state, areas, ui, DEFAULT_NAME, STORAGE_FULL, historyByDocument, getElement, getElements, showToast,
 } from './state.js?v=2';
-import { setCode, addHistoryStep, updateHistoryButtons, undo, redo } from './history.js?v=6';
-import { saveToStorage } from './storage.js?v=6';
-import { clearSchemaCache } from './model.js?v=6';
-import { renderNode } from './node-panel.js?v=6';
-import { renderSchema } from './schema-panel.js?v=6';
-import { renderConvert } from './convert-panel.js?v=6';
-import { openFilePicker } from './file-import.js?v=6';
+import { setCode, addHistoryStep, updateHistoryButtons, undo, redo } from './history.js?v=7';
+import { saveToStorage } from './storage.js?v=7';
+import { clearSchemaCache } from './model.js?v=7';
+import { renderNode } from './node-panel.js?v=7';
+import { renderSchema } from './schema-panel.js?v=7';
+import { renderConvert } from './convert-panel.js?v=7';
+import { openFilePicker } from './file-import.js?v=7';
 
 const newButton = getElement('#btn-new'), newMenu = getElement('#new-menu');
 const NEW_DOCUMENT_HINT = 'your other documents are under "My documents"';

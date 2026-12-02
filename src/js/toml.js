@@ -17,16 +17,16 @@
  * applyEdit, highlight, mergeInto, findTemplateRoles, findTemplatePlaces, writeTemplateFill).
  */
 
-import { parseToml } from './toml-read.js?v=4';
-import { editTomlCode, mergeTomlData } from './toml-edit.js?v=5';
-import { highlightToml } from './toml-highlight.js?v=4';
-import { findTomlTagRoles, findTomlTagPlaces, writeTomlFill } from './toml-template.js?v=2';
+import { parseToml } from './toml-read.js?v=5';
+import { editTomlCode, mergeTomlData } from './toml-edit.js?v=6';
+import { highlightToml } from './toml-highlight.js?v=5';
+import { findTomlTagRoles, findTomlTagPlaces, writeTomlFill } from './toml-template.js?v=3';
 
-export { parseToml } from './toml-read.js?v=4';
-export { editTomlCode, mergeTomlData } from './toml-edit.js?v=5';
-export { highlightToml } from './toml-highlight.js?v=4';
-export { convertToToml, convertFromToml, isDateTime } from './toml-write.js?v=5';
-export { formatToml } from './toml-format.js?v=5';
+export { parseToml } from './toml-read.js?v=5';
+export { editTomlCode, mergeTomlData } from './toml-edit.js?v=6';
+export { highlightToml } from './toml-highlight.js?v=5';
+export { convertToToml, convertFromToml, isDateTime } from './toml-write.js?v=6';
+export { formatToml } from './toml-format.js?v=6';
 
 /** TOML for datatree.js addFormat(): the property names are its format contract. */
 export const TOML = {

@@ -6,12 +6,12 @@
  * comments.
  */
 
-import { getIndentUnit } from './datatree.js?v=14';
+import { getIndentUnit } from './datatree.js?v=15';
 import { state, areas, ui } from './state.js?v=2';
-import { renderCode, syncScroll } from './code-view.js?v=6';
-import { startModelUpdate } from './model.js?v=6';
-import { addHistoryStep, undo, redo } from './history.js?v=6';
-import { saveToStorage } from './storage.js?v=6';
+import { renderCode, syncScroll } from './code-view.js?v=7';
+import { startModelUpdate } from './model.js?v=7';
+import { addHistoryStep, undo, redo } from './history.js?v=7';
+import { saveToStorage } from './storage.js?v=7';
 
 /** Code longer than this waits longer before it is read again. */
 const LARGE_CODE_LENGTH = 200000;

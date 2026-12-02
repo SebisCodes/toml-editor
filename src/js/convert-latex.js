@@ -17,7 +17,7 @@
  */
 
 import { LOSS, createTextPart, getTrimmedParts, getLinkUrl } from './convert-model.js?v=2';
-import { getBracedArgument, getTexMath } from './convert-math.js?v=3';
+import { getBracedArgument, getTexMath } from './convert-math.js?v=4';
 
 /** The command that starts the body of a document. */
 const DOCUMENT_BEGIN = '\\begin{document}';

@@ -16,10 +16,10 @@
 import { LOSS } from './convert-model.js?v=2';
 
 /** LaTeX symbol commands and their Typst names; the Greek letters are added below. */
-const TEX_SYMBOLS = { int: 'integral', iint: 'integral.double', oint: 'integral.cont', sum: 'sum', prod: 'product', infty: 'infinity', partial: 'diff', nabla: 'nabla',
+const TEX_SYMBOLS = { int: 'integral', iint: 'integral.double', oint: 'integral.cont', sum: 'sum', prod: 'product', infty: 'infinity', partial: 'partial', nabla: 'nabla',
     cdot: 'dot', times: 'times', div: 'div', pm: 'plus.minus', mp: 'minus.plus', le: '<=', leq: '<=', ge: '>=', geq: '>=', ne: '!=', neq: '!=', approx: 'approx', equiv: 'equiv',
     sim: 'tilde.op', to: '->', rightarrow: '->', leftarrow: '<-', Rightarrow: '=>', Leftarrow: '<=', Leftrightarrow: '<=>', leftrightarrow: '<->', in: 'in', notin: 'in.not', subset: 'subset',
-    subseteq: 'subset.eq', cup: 'union', cap: 'sect', forall: 'forall', exists: 'exists', emptyset: 'emptyset', ldots: 'dots', dots: 'dots', cdots: 'dots.c', quad: 'quad', qquad: 'wide',
+    subseteq: 'subset.eq', cup: 'union', cap: 'inter', forall: 'forall', exists: 'exists', emptyset: 'emptyset', ldots: 'dots', dots: 'dots', cdots: 'dots.c', quad: 'quad', qquad: 'wide',
     sin: 'sin', cos: 'cos', tan: 'tan', log: 'log', ln: 'ln', exp: 'exp', lim: 'lim', max: 'max', min: 'min', det: 'det', varepsilon: 'epsilon.alt', varphi: 'phi.alt', vartheta: 'theta.alt', ell: 'ell', circ: 'compose', neg: 'not', land: 'and', lor: 'or', prime: 'prime', degree: 'degree' };
 /** Greek letters: the same name in LaTeX and Typst. */
 const GREEK_LETTERS = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega'.split(' ');

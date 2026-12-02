@@ -4,13 +4,13 @@
  * schema. The tab shows whether the data fits, opens the schema, and makes a schema from the data.
  */
 
-import { escapeHtml, findKey, getModelValue } from './datatree.js?v=14';
-import { getInferredSchema } from './convert.js?v=15';
-import { convertToToml } from './toml.js?v=8';
+import { escapeHtml, findKey, getModelValue } from './datatree.js?v=15';
+import { getInferredSchema } from './convert.js?v=16';
+import { convertToToml } from './toml.js?v=9';
 import { store } from './files.js?v=8';
 import { state, ui, STORAGE_FULL, FIX_SYNTAX_ERROR, showToast } from './state.js?v=2';
-import { getSchemaInfo, clearSchemaCache, updateModel } from './model.js?v=6';
-import { openDocument, createDocument } from './documents.js?v=6';
+import { getSchemaInfo, clearSchemaCache, updateModel } from './model.js?v=7';
+import { openDocument, createDocument } from './documents.js?v=7';
 
 /** The longest part of a $schema address the tab shows. */
 const MAX_SCHEMA_ADDRESS_LENGTH = 200;

@@ -17,7 +17,7 @@
 
 import { isContainer } from './datatree-core.js?v=3';
 import { getPath, getDocIndex, formatPath, getNodeAtPath, runForEachNode } from './datatree-values.js?v=4';
-import { escapeHtml } from './datatree-highlight.js?v=3';
+import { escapeHtml } from './datatree-highlight.js?v=4';
 
 /** The number of entries a large container shows at first, and more on each click. */
 const MORE = 200;

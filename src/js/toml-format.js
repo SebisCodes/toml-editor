@@ -12,7 +12,7 @@
  *   3. lay out every line: headers, comments and key = value lines.
  */
 
-import { parseToml, isContainerNode, isTableNode } from './toml-read.js?v=4';
+import { parseToml, isContainerNode, isTableNode } from './toml-read.js?v=5';
 
 /**
  * Returns a TOML document in one layout (the flow in the header).

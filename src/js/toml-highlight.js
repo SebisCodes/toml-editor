@@ -1,35 +1,18 @@
 /**
- * Highlighting of TOML code: the code as HTML with a span of a class around every token.
+ * The coloring of TOML code, shared by the TOML editor's code view and the Markdown editor's
+ * fenced `toml` blocks: the code as HTML with a span of a class around every token.
  * Classes: c comment, a [header], k key, s string value, p punctuation, e true / false,
  * d number, date or time, v another value. A token over several lines gets a span on each line
  * (the view lays out the code line by line). The text stays exactly as it is.
  */
 
-import { readDateTime } from './toml-read.js?v=4';
+import { escapeHtml, formatSpan } from './highlight-spans.js?v=1';
+import { readDateTime } from './toml-datetime.js?v=1';
 
 /** The longest word looked at for one value or key. */
 const MAX_WORD_LENGTH = 200;
 /** Up to two quotes right after the closing three belong to a multi-line string. */
 const MAX_EXTRA_QUOTES = 2;
-
-/**
- * Returns text with &, <, > and " as HTML entities.
- * @param {*} text - the text.
- * @returns {string} the escaped text.
- */
-function escapeHtml(text) {
-    return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/**
- * Returns text in a span of a class, "" for empty text.
- * @param {string} className - the class.
- * @param {string} text - the text.
- * @returns {string} the HTML.
- */
-function renderSpan(className, text) {
-    return text ? `<span class="${className}">${escapeHtml(text)}</span>` : '';
-}
 
 /**
  * Returns TOML code as highlighted HTML.
@@ -80,7 +63,7 @@ class TomlHighlighter {
      */
     addPart(className, start, end) {
         const part = this.src.slice(start, end);
-        this.html.push(className ? part.split('\n').map(line => renderSpan(className, line)).join('\n') : escapeHtml(part));
+        this.html.push(className ? part.split('\n').map(line => (line ? formatSpan(className, line) : '')).join('\n') : escapeHtml(part));
     }
 
     /**

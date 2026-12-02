@@ -403,7 +403,8 @@ page set (webhook, `src`). It stores, in the visitor's browser only:
 
 - `localStorage`, under keys that start with `tomleditor.`: the settings and the open
   document, the list of "My documents" and each document, the webhook the user set, the
-  color theme and the parts of a long link while they are collected.
+  color theme, whether the side panel is open and the parts of a
+  long link while they are collected.
 - `sessionStorage` (this tab only): webhook tokens the user entered.
 
 Documents, pictures, webhooks and AI settings from your page stay in memory only.
