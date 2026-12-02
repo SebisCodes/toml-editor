@@ -6,12 +6,12 @@
 
 import { openDialog } from './dialogs.js?v=5';
 import { areas, ui, NARROW_SCREEN, TYPING_FIELDS, getElement } from './state.js?v=2';
-import { undo, redo } from './history.js?v=7';
-import { formatDocument } from './conversion.js?v=7';
-import { saveDocument, showExportDialog } from './export-dialog.js?v=7';
-import { applyNewMenuSwitch, isNewMenuOpen } from './documents.js?v=7';
-import { showPane } from './layout.js?v=7';
-import { selectSearchField } from './tree-view.js?v=7';
+import { undo, redo } from './history.js?v=8';
+import { formatDocument } from './conversion.js?v=8';
+import { saveDocument, showExportDialog } from './export-dialog.js?v=8';
+import { applyNewMenuSwitch, isNewMenuOpen } from './documents.js?v=8';
+import { showPane } from './layout.js?v=8';
+import { selectSearchField } from './tree-view.js?v=8';
 
 /** The keys of the shortcuts with Ctrl or Cmd, as KeyboardEvent.key gives them. */
 const SAVE_KEY = 's', EXPORT_KEY = 'e', OPEN_KEY = 'o', SEARCH_KEY = 'f', REDO_KEY = 'y';

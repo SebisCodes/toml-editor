@@ -12,17 +12,17 @@
  *      the open side panel tab.
  */
 
-import { parse, getModelValue, getSchemaProblems, TooManyValues } from './datatree.js?v=15';
+import { parse, getModelValue, getSchemaProblems, TooManyValues } from './datatree.js?v=16';
 import { store } from './files.js?v=8';
 import { state, areas, ui, EDITOR, getElement } from './state.js?v=2';
 import { getLineIndexIn } from './text-position.js?v=2';
-import { renderProblems } from './problems.js?v=7';
-import { renderMarks } from './code-view.js?v=7';
-import { renderNode } from './node-panel.js?v=7';
-import { renderSchema } from './schema-panel.js?v=7';
-import { updateTreeView, getTreeModel } from './tree-views.js?v=3';
-import { renderTemplateControls } from './template-panel.js?v=4';
-import { renderConvertResult } from './convert-panel.js?v=7';
+import { renderProblems } from './problems.js?v=8';
+import { renderMarks } from './code-view.js?v=8';
+import { renderNode } from './node-panel.js?v=8';
+import { renderSchema } from './schema-panel.js?v=8';
+import { updateTreeView, getTreeModel } from './tree-views.js?v=4';
+import { renderTemplateControls } from './template-panel.js?v=5';
+import { renderConvertResult } from './convert-panel.js?v=8';
 
 /** How long the model waits after typing, in milliseconds. */
 const DEFAULT_MODEL_DELAY = 200;

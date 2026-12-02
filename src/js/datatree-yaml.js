@@ -10,7 +10,7 @@
  * 4. report tabs used for indentation, which the package reports only in part.
  */
 
-import { getYamlLibrary, createNode } from './datatree-core.js?v=3';
+import { getYamlLibrary, createNode } from './datatree-core.js?v=4';
 import { getYamlDocumentProblems, getYamlText, YAML_MESSAGES } from './datatree-yaml-problems.js?v=2';
 
 /** The deepest nesting of one document whose nodes are built. */
@@ -46,7 +46,8 @@ export function parseYaml(src) {
         const builder = createNodeBuilder(YAML, src, problems, counter);
         let root = null;
         try { root = yamlDoc.contents ? builder(yamlDoc.contents, 0) : null; } catch (error) { broken = true; problems.push({ pos: 0, end: 0, kind: 'error', msg: 'The data is nested too deeply' }); }
-        docs.push({ root, start: yamlDoc.range[0], end: yamlDoc.range[2] });
+        const comment = findDocumentComment(src, docs.length ? yamlDoc.range[0] : 0, yamlDoc.range[2]);
+        docs.push({ root, start: yamlDoc.range[0], end: yamlDoc.range[2], ...(comment ? { comment } : {}) });
     }
     if (!docs.length) {
         docs.push({ root: null, start: 0, end: src.length });
@@ -57,6 +58,32 @@ export function parseYaml(src) {
     if (tabProblems.length) broken = true;
     problems.sort((a, b) => a.pos - b.pos);
     return { format: 'yaml', docs, problems, broken, count: counter.count };
+}
+
+/** A line that starts a document and may carry a comment: "---" or "--- # text". */
+const MARKER_LINE = /^---(?:[ \t]+(#.*)?)?$/;
+
+/**
+ * Finds the first comment that stands between a document's start and its first value: on the
+ * "---" line or on a line of its own. Blank lines and directives are passed over.
+ * @param {string} src - the code.
+ * @param {number} from - the offset where the document starts.
+ * @param {number} to - the offset where it ends.
+ * @returns {string} the comment's text behind the "#", empty when a value comes first.
+ */
+function findDocumentComment(src, from, to) {
+    let lineStart = from;
+    while (lineStart < to) {
+        const newline = src.indexOf('\n', lineStart);
+        const lineEnd = newline < 0 ? src.length : newline;
+        const line = src.slice(lineStart, lineEnd).trim();
+        const marker = MARKER_LINE.exec(line);
+        const comment = marker ? marker[1] : (line[0] === '#' ? line : '');
+        if (comment) return comment.slice(1).trim();
+        if (line && !marker && line[0] !== '%') return '';
+        lineStart = lineEnd + 1;
+    }
+    return '';
 }
 
 /**

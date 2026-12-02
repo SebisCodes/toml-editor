@@ -18,14 +18,14 @@
  */
 
 import { parseToml } from './toml-read.js?v=5';
-import { editTomlCode, mergeTomlData } from './toml-edit.js?v=6';
+import { editTomlCode, mergeTomlData } from './toml-edit.js?v=7';
 import { highlightToml } from './toml-highlight.js?v=5';
-import { findTomlTagRoles, findTomlTagPlaces, writeTomlFill } from './toml-template.js?v=3';
+import { findTomlTagRoles, findTomlTagPlaces, writeTomlFill } from './toml-template.js?v=4';
 
 export { parseToml } from './toml-read.js?v=5';
-export { editTomlCode, mergeTomlData } from './toml-edit.js?v=6';
+export { editTomlCode, mergeTomlData } from './toml-edit.js?v=7';
 export { highlightToml } from './toml-highlight.js?v=5';
-export { convertToToml, convertFromToml, isDateTime } from './toml-write.js?v=6';
+export { convertToToml, convertFromToml, isDateTime } from './toml-write.js?v=7';
 export { formatToml } from './toml-format.js?v=6';
 
 /** TOML for datatree.js addFormat(): the property names are its format contract. */

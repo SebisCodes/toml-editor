@@ -4,10 +4,10 @@
  * download or open in the sister editor (JSON).
  */
 
-import { getIndentUnit } from './datatree.js?v=15';
+import { getIndentUnit } from './datatree.js?v=16';
 import { saveFile, getSafeName } from './util.js?v=3';
 import { state, ui, EDITOR, getElement, showToast } from './state.js?v=2';
-import { getConvertedText, formatDocument } from './conversion.js?v=7';
+import { getConvertedText, formatDocument } from './conversion.js?v=8';
 
 /** The file extension of each conversion. */
 const CONVERT_EXTENSIONS = { yaml: 'yaml', csv: 'csv', xml: 'xml', txt: 'txt', json: 'json', jsonl: 'jsonl', toml: 'toml' };

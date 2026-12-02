@@ -8,9 +8,9 @@
  * of the place it stands in.
  */
 
-import { getAddedFormat } from './datatree-core.js?v=3';
+import { getAddedFormat } from './datatree-core.js?v=4';
 import { escapeTemplateTags, buildHighlightWithTemplateTags } from './template-tags.js?v=2';
-import { getActiveTemplateSyntax } from './datatree-template.js?v=1';
+import { getActiveTemplateSyntax } from './datatree-template.js?v=2';
 import { escapeHtml, formatSpan } from './highlight-spans.js?v=1';
 import { highlightYaml } from './yaml-highlight.js?v=1';
 

@@ -29,33 +29,33 @@
  * and the position in an array.
  */
 
-import { getAddedFormat } from './datatree-core.js?v=3';
-import { parseJson, parseJsonl, isJsonLines } from './datatree-json.js?v=5';
-import { parseYaml } from './datatree-yaml.js?v=6';
-import { findKey } from './datatree-values.js?v=4';
-import { editCode } from './datatree-edit.js?v=6';
-import { readTemplateCode, getTemplateRoleFinder } from './datatree-template.js?v=1';
-import { buildExampleText } from './datatree-examples.js?v=1';
+import { getAddedFormat } from './datatree-core.js?v=4';
+import { parseJson, parseJsonl, isJsonLines } from './datatree-json.js?v=6';
+import { parseYaml } from './datatree-yaml.js?v=7';
+import { findKey } from './datatree-values.js?v=5';
+import { editCode } from './datatree-edit.js?v=7';
+import { readTemplateCode, getTemplateRoleFinder } from './datatree-template.js?v=2';
+import { buildExampleText } from './datatree-examples.js?v=2';
 
 export {
     TYPES, importYamlLibrary, getYamlLibrary, addFormat, getAliasTarget, setOwnProperty,
-} from './datatree-core.js?v=3';
-export { parseJson, parseJsonl, isJsonLines } from './datatree-json.js?v=5';
-export { parseYaml } from './datatree-yaml.js?v=6';
+} from './datatree-core.js?v=4';
+export { parseJson, parseJsonl, isJsonLines } from './datatree-json.js?v=6';
+export { parseYaml } from './datatree-yaml.js?v=7';
 export {
     VALUE_LIMIT, TooManyValues, getPlainValue, getModelValue, getPath, getDocIndex, formatPath, parsePath,
     getNodeAtPath, findKey, getNodeAtPosition, runForEachNode,
-} from './datatree-values.js?v=4';
-export { getSchemaProblems } from './datatree-schema.js?v=4';
-export { getIndentUnit, getFreeKey, convertValue, editCode } from './datatree-edit.js?v=6';
-export { escapeHtml, highlight } from './datatree-highlight.js?v=4';
-export { createTree } from './datatree-view.js?v=6';
+} from './datatree-values.js?v=5';
+export { getSchemaProblems } from './datatree-schema.js?v=5';
+export { getIndentUnit, getFreeKey, convertValue, editCode } from './datatree-edit.js?v=7';
+export { escapeHtml, highlight } from './datatree-highlight.js?v=5';
+export { createTree } from './datatree-view.js?v=7';
 export {
     setTemplateSyntax, getActiveTemplateSyntax, hasTemplateTags, getTemplateEditRefusal, checkTemplateEdit, readTemplateCode, TEMPLATE_EDIT_MESSAGE, TEMPLATE_FORMAT_MESSAGE,
-} from './datatree-template.js?v=1';
+} from './datatree-template.js?v=2';
 export {
     EXAMPLE_EDIT_MESSAGE, getCodeRangeByViewRange, getViewOffsetByCodeOffset, findTemplateNode, isExampleEditable, buildTemplateChange,
-} from './datatree-examples.js?v=1';
+} from './datatree-examples.js?v=2';
 
 /**
  * Options of parse.

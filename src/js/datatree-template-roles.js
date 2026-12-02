@@ -16,7 +16,7 @@
  * in, so the example view (datatree-examples.js) writes an example in that text's own escaping.
  */
 
-import { getYamlLibrary } from './datatree-core.js?v=3';
+import { getYamlLibrary } from './datatree-core.js?v=4';
 
 /** The deepest nesting of a YAML document whose scalars are collected. */
 const MAX_YAML_DEPTH = 400;

@@ -19,8 +19,8 @@
  */
 
 import { getTemplateTags, checkTemplateSections, escapeTemplateTags } from './template-tags.js?v=2';
-import { getAddedFormat, isContainer } from './datatree-core.js?v=3';
-import { findJsonTagRoles, findYamlTagRoles, findJsonTagPlaces, findYamlTagPlaces } from './datatree-template-roles.js?v=1';
+import { getAddedFormat, isContainer } from './datatree-core.js?v=4';
+import { findJsonTagRoles, findYamlTagRoles, findJsonTagPlaces, findYamlTagPlaces } from './datatree-template-roles.js?v=2';
 
 /** The message of a tree edit that would change a placeholder. */
 export const TEMPLATE_EDIT_MESSAGE = 'This part holds a placeholder - change it in the code';

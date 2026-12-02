@@ -5,7 +5,7 @@
  * "value".
  */
 
-import { getPlainValue } from './datatree.js?v=15';
+import { getPlainValue } from './datatree.js?v=16';
 import { parseToml, readDateTime } from './toml-read.js?v=5';
 
 /** A key that needs no quotes. */

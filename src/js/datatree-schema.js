@@ -18,8 +18,8 @@
  * are checked on what the template fixes.
  */
 
-import { getAliasTarget } from './datatree-core.js?v=3';
-import { VALUE_LIMIT, TooManyValues, getPlainValue, getEffectiveEntries } from './datatree-values.js?v=4';
+import { getAliasTarget } from './datatree-core.js?v=4';
+import { VALUE_LIMIT, TooManyValues, getPlainValue, getEffectiveEntries } from './datatree-values.js?v=5';
 
 /** The checks of the "format" keyword. */
 const FORMATS = {

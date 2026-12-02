@@ -5,11 +5,11 @@
  * type of their own.
  */
 
-import { escapeHtml, formatPath, getAliasTarget } from './datatree.js?v=15';
+import { escapeHtml, formatPath, getAliasTarget } from './datatree.js?v=16';
 import { state, areas, ui, getElement, showToast, hasData, formatSize } from './state.js?v=2';
 import { getLineIndex, getColumnIndex } from './text-position.js?v=2';
-import { getTypedValue, editData, runEntryAction } from './tree-edit.js?v=7';
-import { getTreeCodeRange } from './tree-views.js?v=3';
+import { getTypedValue, editData, runEntryAction } from './tree-edit.js?v=8';
+import { getTreeCodeRange } from './tree-views.js?v=4';
 
 /** The types of the type menu, in its order. */
 const TYPES = ['string', 'number', 'boolean', 'datetime', 'object', 'array'];

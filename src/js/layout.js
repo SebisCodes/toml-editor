@@ -5,11 +5,11 @@
  */
 
 import { state, ui, getElement, getElements, getClamped } from './state.js?v=2';
-import { saveToStorage } from './storage.js?v=7';
-import { syncScroll } from './code-view.js?v=7';
-import { renderNode } from './node-panel.js?v=7';
-import { renderConvert } from './convert-panel.js?v=7';
-import { renderSchema } from './schema-panel.js?v=7';
+import { saveToStorage } from './storage.js?v=8';
+import { syncScroll } from './code-view.js?v=8';
+import { renderNode } from './node-panel.js?v=8';
+import { renderConvert } from './convert-panel.js?v=8';
+import { renderSchema } from './schema-panel.js?v=8';
 import { openDialog } from './dialogs.js?v=5';
 
 /** The smallest share of the width the code takes. */

@@ -15,9 +15,9 @@
  * field), so its functions stay together in this file.
  */
 
-import { isContainer } from './datatree-core.js?v=3';
-import { getPath, getDocIndex, formatPath, getNodeAtPath, runForEachNode } from './datatree-values.js?v=4';
-import { escapeHtml } from './datatree-highlight.js?v=4';
+import { isContainer } from './datatree-core.js?v=4';
+import { getPath, getDocIndex, formatPath, getNodeAtPath, runForEachNode } from './datatree-values.js?v=5';
+import { escapeHtml } from './datatree-highlight.js?v=5';
 
 /** The number of entries a large container shows at first, and more on each click. */
 const MORE = 200;
@@ -352,7 +352,7 @@ export function createTree({ el, pathEl, t = s => s, onPick = () => {}, onEdit =
      */
     function renderRow(row) {
         if (row.t === 'node') return renderNodeRow(row);
-        if (row.t === 'doc') return `<div class="trow trow-doc" role="treeitem" data-doc="${row.di}" aria-level="1" aria-expanded="${row.open}" style="--t:0"><span class="trow-toggle" aria-hidden="true"></span><span class="trow-doc-name">${escapeHtml(t(getDocLabel(row.d, row.di)))}</span>${row.d.root ? '' : `<span class="trow-preview">${escapeHtml(t('empty'))}</span>`}</div>`;
+        if (row.t === 'doc') return `<div class="trow trow-doc" role="treeitem" data-doc="${row.di}" aria-level="1" aria-expanded="${row.open}" style="--t:0"><span class="trow-toggle" aria-hidden="true"></span><span class="trow-doc-name">${escapeHtml(t(getDocLabel(row.d, row.di)))}</span>${row.d.comment ? `<span class="trow-preview trow-doc-comment"># ${escapeHtml(row.d.comment)}</span>` : ''}${row.d.root ? '' : `<span class="trow-preview">${escapeHtml(t('empty'))}</span>`}</div>`;
         if (row.t === 'more') return `<div class="trow trow-more" role="treeitem" data-more="${escapeHtml(row.pk)}" style="--t:${row.depth}"><span class="trow-toggle empty"></span><button type="button" class="link-button" tabindex="-1">${escapeHtml(t(row.text))}</button></div>`;
         return `<div class="trow empty">${escapeHtml(t('No data yet'))}</div>`;
     }

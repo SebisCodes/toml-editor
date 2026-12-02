@@ -18,7 +18,7 @@
  */
 
 import { parseToml } from './toml-read.js?v=5';
-import { readTemplateCode } from './datatree.js?v=15';
+import { readTemplateCode } from './datatree.js?v=16';
 import { TemplateExpansionError } from './template-expansion.js?v=2';
 
 /** A line break in any form. */

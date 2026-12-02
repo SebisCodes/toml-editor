@@ -102,7 +102,7 @@ const [jsFolder, samplesFile] = process.argv.slice(1);
 const samples = JSON.parse(require('fs').readFileSync(samplesFile, 'utf8'));
 (async () => {
     const url = name => 'file://' + jsFolder + '/' + name;
-    const core = await import(url('datatree-core.js?v=3'));
+    const core = await import(url('datatree-core.js?v=4'));
     await core.importYamlLibrary();
     const readers = {
         json: (await import(url('datatree-json.js'))).parseJson,

@@ -65,6 +65,7 @@ export const MAX_DEPTH = 1000;
  * @property {number} end - the offset where it ends.
  * @property {string} [label] - the name shown in the tree (JSON Lines: "Line 3").
  * @property {number} [line] - the line of a JSON Lines record.
+ * @property {string} [comment] - the first comment between the document's start and its first value (YAML).
  * @property {boolean} [broken] - the document has a syntax error.
  */
 

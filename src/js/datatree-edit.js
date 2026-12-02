@@ -11,15 +11,15 @@
  * 4. return the new code with the path of the node to select afterwards.
  */
 
-import { getYamlLibrary, getAddedFormat, isContainer, getAliasTarget, setOwnProperty } from './datatree-core.js?v=3';
-import { STRICT_NUMBER } from './datatree-json.js?v=5';
-import { getColonEnd } from './datatree-yaml.js?v=6';
-import { getPlainValue, getPath } from './datatree-values.js?v=4';
-import { checkTemplateEdit } from './datatree-template.js?v=1';
+import { getYamlLibrary, getAddedFormat, isContainer, getAliasTarget, setOwnProperty } from './datatree-core.js?v=4';
+import { STRICT_NUMBER } from './datatree-json.js?v=6';
+import { getColonEnd } from './datatree-yaml.js?v=7';
+import { getPlainValue, getPath } from './datatree-values.js?v=5';
+import { checkTemplateEdit } from './datatree-template.js?v=2';
 import {
     formatJsonLine, formatJsonText, formatYamlScalar, formatYamlFlow, formatYamlBlock, isEmptyContainer,
     formatYamlValuePart, formatYamlItemPart, formatHangingIndent,
-} from './datatree-write.js?v=4';
+} from './datatree-write.js?v=5';
 
 /** The indentation when the document has none. */
 const DEFAULT_INDENT = 2;

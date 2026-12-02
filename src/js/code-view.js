@@ -3,10 +3,10 @@
  * behind it, a band on the line with the cursor, and the status below it (lines and size).
  */
 
-import { highlight, escapeHtml } from './datatree.js?v=15';
+import { highlight, escapeHtml } from './datatree.js?v=16';
 import { state, areas, ui, EDITOR, LINE_HEIGHT, NARROW_SCREEN, formatSize } from './state.js?v=2';
 import { getLineIndex, getColumnIndex } from './text-position.js?v=2';
-import { updateHistoryButtons } from './history.js?v=7';
+import { updateHistoryButtons } from './history.js?v=8';
 import { buildMarksHtml } from './problem-marks.js?v=1';
 
 /** Longer code is shown without highlighting, so typing stays fast. */

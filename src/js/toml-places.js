@@ -5,10 +5,10 @@
  * and leaves the code it gets as it is; toml-edit.js picks the right one for each change.
  */
 
-import { getPath, getNodeAtPath } from './datatree.js?v=15';
+import { getPath, getNodeAtPath } from './datatree.js?v=16';
 import { CONTROL_CHARACTER } from './toml-read.js?v=5';
-import { readTomlTemplate } from './toml-template.js?v=3';
-import { formatTomlKey, formatInlineValue, formatArray, isDateTime, getHeaderText, getTableLines, isTableArray, isHeaderNeeded } from './toml-write.js?v=6';
+import { readTomlTemplate } from './toml-template.js?v=4';
+import { formatTomlKey, formatInlineValue, formatArray, isDateTime, getHeaderText, getTableLines, isTableArray, isHeaderNeeded } from './toml-write.js?v=7';
 import { getLineStart, getTrimmedEnd, mergeRanges, getSpliced } from './toml-text.js?v=2';
 
 

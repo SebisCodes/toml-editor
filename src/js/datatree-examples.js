@@ -24,9 +24,9 @@
 
 import { getTemplateTags } from './template-tags.js?v=2';
 import { expandTemplate, getCopiedCodeRange, getCodeOffsetByViewOffset, findViewSegment, TemplateExpansionError } from './template-expansion.js?v=2';
-import { getAddedFormat, getYamlLibrary, isContainer } from './datatree-core.js?v=3';
-import { getNodeAtPosition } from './datatree-values.js?v=4';
-import { getActiveTemplateSyntax, getTemplatePlaceFinder } from './datatree-template.js?v=1';
+import { getAddedFormat, getYamlLibrary, isContainer } from './datatree-core.js?v=4';
+import { getNodeAtPosition } from './datatree-values.js?v=5';
+import { getActiveTemplateSyntax, getTemplatePlaceFinder } from './datatree-template.js?v=2';
 
 /** The message of a change in the example view that would change text of an example. */
 export const EXAMPLE_EDIT_MESSAGE = 'This part shows an example - change it in the template view or in the code';
